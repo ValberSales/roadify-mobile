@@ -272,7 +272,11 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('live-chart-inclination')),
-          findsOneWidget,
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('live-card-tare')),
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey('live-card-gps')),
