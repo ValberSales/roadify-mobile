@@ -434,6 +434,12 @@ class AppLocalizationsCatalog {
     'defaultVehicleBadge': 'VEÍCULO PADRÃO',
     'limitSeconds': 'Limite de {seconds} s',
     'estimatedMileageLabel': 'Quilometragem estimada: {km} km',
+    'routeSummaryTitle': 'Percurso realizado',
+    'routeStart': 'Início',
+    'routeEnd': 'Fim',
+    'routeEmpty': 'Nenhuma posição de GPS foi registrada, por isso não há percurso para exibir.',
+    'waitingGps': 'Aguardando sinal de GPS...',
+    'recenterOnMe': 'Centralizar na minha posição',
   };
 
   static const Map<String, String> _en = <String, String>{
@@ -844,6 +850,12 @@ class AppLocalizationsCatalog {
     'defaultVehicleBadge': 'DEFAULT VEHICLE',
     'limitSeconds': 'Limit: {seconds} s',
     'estimatedMileageLabel': 'Estimated mileage: {km} km',
+    'routeSummaryTitle': 'Route traveled',
+    'routeStart': 'Start',
+    'routeEnd': 'End',
+    'routeEmpty': 'No GPS position was recorded, so there is no route to display.',
+    'waitingGps': 'Waiting for GPS signal...',
+    'recenterOnMe': 'Center on my position',
   };
 
   static const Map<String, String> _es = <String, String>{
@@ -1264,6 +1276,12 @@ class AppLocalizationsCatalog {
     'defaultVehicleBadge': 'VEHÍCULO PREDETERMINADO',
     'limitSeconds': 'Límite de {seconds} s',
     'estimatedMileageLabel': 'Kilometraje estimado: {km} km',
+    'routeSummaryTitle': 'Recorrido realizado',
+    'routeStart': 'Inicio',
+    'routeEnd': 'Fin',
+    'routeEmpty': 'No se registró ninguna posición GPS, por lo que no hay recorrido que mostrar.',
+    'waitingGps': 'Esperando señal de GPS...',
+    'recenterOnMe': 'Centrar en mi posición',
   };
 }
 

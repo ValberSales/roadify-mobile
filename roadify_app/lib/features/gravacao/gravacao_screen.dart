@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -23,6 +24,8 @@ import 'services/sensor_sampling_isolate.dart';
 import 'services/sensor_trace_buffer.dart';
 import 'widgets/audio_recording_indicator.dart';
 import 'widgets/recorded_media_preview.dart';
+import 'widgets/recording_live_map.dart';
+import 'widgets/recording_route_summary_map.dart';
 import 'widgets/recording_telemetry_widgets.dart';
 
 /// Tela de Gravação e Telemetria em Pista (Cockpit HUD — RF04).
@@ -79,6 +82,12 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   double _currentY = 0.0;
   double _currentZ = 9.81;
   Position? _lastPosition;
+  // Última posição de GPS, publicada para o mapa ao vivo da tela.
+  final ValueNotifier<Position?> _livePosition = ValueNotifier(null);
+  // Percurso completo em memória, usado no mapa do resumo final.
+  final List<LatLng> _routePoints = [];
+  static const double _routeMinStepMeters = 3;
+  static const int _routeMaxPoints = 20000;
   DateTime? _lastGpsSampleAt;
   double _lastGpsStoredAtDistanceMeters = 0;
   double _distanceMeters = 0;
@@ -423,6 +432,31 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         );
   }
 
+  void _appendRoutePoint(Position position) {
+    final point = LatLng(position.latitude, position.longitude);
+    if (_routePoints.isNotEmpty) {
+      final last = _routePoints.last;
+      final step = Geolocator.distanceBetween(
+        last.latitude,
+        last.longitude,
+        point.latitude,
+        point.longitude,
+      );
+      if (step < _routeMinStepMeters) return;
+    }
+    _routePoints.add(point);
+    if (_routePoints.length > _routeMaxPoints) {
+      // Decimação: mantém metade dos pontos (e sempre o primeiro) para
+      // limitar a memória em gravações muito longas.
+      final reduced = <LatLng>[
+        for (var i = 0; i < _routePoints.length; i += 2) _routePoints[i],
+      ];
+      _routePoints
+        ..clear()
+        ..addAll(reduced);
+    }
+  }
+
   void _onPosition(Position position) {
     if (!mounted || !_isRecording && !_isStarting) return;
     final now = DateTime.now().toUtc();
@@ -448,6 +482,8 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
     }
     _lastPosition = position;
     _lastGpsSampleAt = now;
+    _livePosition.value = position;
+    _appendRoutePoint(position);
     final minimumDistanceMeters = widget.configuracao.intervaloMetros;
     if (_gpsPointCount == 0 ||
         _distanceMeters - _lastGpsStoredAtDistanceMeters >=
@@ -931,6 +967,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
     _stopwatch.stop();
     _telemetryRevision.dispose();
     _mediaRevision.dispose();
+    _livePosition.dispose();
     super.dispose();
   }
 
@@ -1410,6 +1447,16 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
                         l10n.text('activeMediaWillBeStoppedMsg'),
                         style: Theme.of(ctx).textTheme.bodySmall,
                       ),
+                    ),
+                  if (widget.captureDeviceSensors)
+                    _buildInformationSection(
+                      ctx,
+                      title: l10n.text('routeSummaryTitle'),
+                      children: [
+                        RecordingRouteSummaryMap(
+                          route: List<LatLng>.unmodifiable(_routePoints),
+                        ),
+                      ],
                     ),
                 ],
               ),
@@ -2092,6 +2139,10 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
                 ],
                 _buildRecordingMetrics(context),
                 const SizedBox(height: AppDimensions.space12),
+                if (widget.captureDeviceSensors) ...[
+                  RecordingLiveMap(position: _livePosition),
+                  const SizedBox(height: AppDimensions.space12),
+                ],
                 _buildAccelerometerChart(context),
                 const SizedBox(height: AppDimensions.space16),
                 Container(
