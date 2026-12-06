@@ -855,6 +855,17 @@ class $RunsTableTable extends RunsTable with TableInfo<$RunsTableTable, Run> {
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _sensorSpecsJsonMeta = const VerificationMeta(
+    'sensorSpecsJson',
+  );
+  @override
+  late final GeneratedColumn<String> sensorSpecsJson = GeneratedColumn<String>(
+    'sensor_specs_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _deviceManufacturerMeta =
       const VerificationMeta('deviceManufacturer');
   @override
@@ -948,6 +959,7 @@ class $RunsTableTable extends RunsTable with TableInfo<$RunsTableTable, Run> {
     endedAt,
     durationSeconds,
     configurationJson,
+    sensorSpecsJson,
     deviceManufacturer,
     deviceModel,
     initialBatteryPercent,
@@ -1040,6 +1052,15 @@ class $RunsTableTable extends RunsTable with TableInfo<$RunsTableTable, Run> {
         configurationJson.isAcceptableOrUnknown(
           data['configuration_json']!,
           _configurationJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('sensor_specs_json')) {
+      context.handle(
+        _sensorSpecsJsonMeta,
+        sensorSpecsJson.isAcceptableOrUnknown(
+          data['sensor_specs_json']!,
+          _sensorSpecsJsonMeta,
         ),
       );
     }
@@ -1160,6 +1181,10 @@ class $RunsTableTable extends RunsTable with TableInfo<$RunsTableTable, Run> {
         DriftSqlType.string,
         data['${effectivePrefix}configuration_json'],
       ),
+      sensorSpecsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sensor_specs_json'],
+      ),
       deviceManufacturer: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}device_manufacturer'],
@@ -1210,6 +1235,7 @@ class Run extends DataClass implements Insertable<Run> {
   final DateTime? endedAt;
   final int durationSeconds;
   final String? configurationJson;
+  final String? sensorSpecsJson;
   final String? deviceManufacturer;
   final String? deviceModel;
   final int? initialBatteryPercent;
@@ -1230,6 +1256,7 @@ class Run extends DataClass implements Insertable<Run> {
     this.endedAt,
     required this.durationSeconds,
     this.configurationJson,
+    this.sensorSpecsJson,
     this.deviceManufacturer,
     this.deviceModel,
     this.initialBatteryPercent,
@@ -1264,6 +1291,9 @@ class Run extends DataClass implements Insertable<Run> {
     map['duration_seconds'] = Variable<int>(durationSeconds);
     if (!nullToAbsent || configurationJson != null) {
       map['configuration_json'] = Variable<String>(configurationJson);
+    }
+    if (!nullToAbsent || sensorSpecsJson != null) {
+      map['sensor_specs_json'] = Variable<String>(sensorSpecsJson);
     }
     if (!nullToAbsent || deviceManufacturer != null) {
       map['device_manufacturer'] = Variable<String>(deviceManufacturer);
@@ -1311,6 +1341,9 @@ class Run extends DataClass implements Insertable<Run> {
       configurationJson: configurationJson == null && nullToAbsent
           ? const Value.absent()
           : Value(configurationJson),
+      sensorSpecsJson: sensorSpecsJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sensorSpecsJson),
       deviceManufacturer: deviceManufacturer == null && nullToAbsent
           ? const Value.absent()
           : Value(deviceManufacturer),
@@ -1350,6 +1383,7 @@ class Run extends DataClass implements Insertable<Run> {
       configurationJson: serializer.fromJson<String?>(
         json['configurationJson'],
       ),
+      sensorSpecsJson: serializer.fromJson<String?>(json['sensorSpecsJson']),
       deviceManufacturer: serializer.fromJson<String?>(
         json['deviceManufacturer'],
       ),
@@ -1383,6 +1417,7 @@ class Run extends DataClass implements Insertable<Run> {
       'endedAt': serializer.toJson<DateTime?>(endedAt),
       'durationSeconds': serializer.toJson<int>(durationSeconds),
       'configurationJson': serializer.toJson<String?>(configurationJson),
+      'sensorSpecsJson': serializer.toJson<String?>(sensorSpecsJson),
       'deviceManufacturer': serializer.toJson<String?>(deviceManufacturer),
       'deviceModel': serializer.toJson<String?>(deviceModel),
       'initialBatteryPercent': serializer.toJson<int?>(initialBatteryPercent),
@@ -1410,6 +1445,7 @@ class Run extends DataClass implements Insertable<Run> {
     Value<DateTime?> endedAt = const Value.absent(),
     int? durationSeconds,
     Value<String?> configurationJson = const Value.absent(),
+    Value<String?> sensorSpecsJson = const Value.absent(),
     Value<String?> deviceManufacturer = const Value.absent(),
     Value<String?> deviceModel = const Value.absent(),
     Value<int?> initialBatteryPercent = const Value.absent(),
@@ -1432,6 +1468,9 @@ class Run extends DataClass implements Insertable<Run> {
     configurationJson: configurationJson.present
         ? configurationJson.value
         : this.configurationJson,
+    sensorSpecsJson: sensorSpecsJson.present
+        ? sensorSpecsJson.value
+        : this.sensorSpecsJson,
     deviceManufacturer: deviceManufacturer.present
         ? deviceManufacturer.value
         : this.deviceManufacturer,
@@ -1469,6 +1508,9 @@ class Run extends DataClass implements Insertable<Run> {
       configurationJson: data.configurationJson.present
           ? data.configurationJson.value
           : this.configurationJson,
+      sensorSpecsJson: data.sensorSpecsJson.present
+          ? data.sensorSpecsJson.value
+          : this.sensorSpecsJson,
       deviceManufacturer: data.deviceManufacturer.present
           ? data.deviceManufacturer.value
           : this.deviceManufacturer,
@@ -1508,6 +1550,7 @@ class Run extends DataClass implements Insertable<Run> {
           ..write('endedAt: $endedAt, ')
           ..write('durationSeconds: $durationSeconds, ')
           ..write('configurationJson: $configurationJson, ')
+          ..write('sensorSpecsJson: $sensorSpecsJson, ')
           ..write('deviceManufacturer: $deviceManufacturer, ')
           ..write('deviceModel: $deviceModel, ')
           ..write('initialBatteryPercent: $initialBatteryPercent, ')
@@ -1533,6 +1576,7 @@ class Run extends DataClass implements Insertable<Run> {
     endedAt,
     durationSeconds,
     configurationJson,
+    sensorSpecsJson,
     deviceManufacturer,
     deviceModel,
     initialBatteryPercent,
@@ -1557,6 +1601,7 @@ class Run extends DataClass implements Insertable<Run> {
           other.endedAt == this.endedAt &&
           other.durationSeconds == this.durationSeconds &&
           other.configurationJson == this.configurationJson &&
+          other.sensorSpecsJson == this.sensorSpecsJson &&
           other.deviceManufacturer == this.deviceManufacturer &&
           other.deviceModel == this.deviceModel &&
           other.initialBatteryPercent == this.initialBatteryPercent &&
@@ -1579,6 +1624,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
   final Value<DateTime?> endedAt;
   final Value<int> durationSeconds;
   final Value<String?> configurationJson;
+  final Value<String?> sensorSpecsJson;
   final Value<String?> deviceManufacturer;
   final Value<String?> deviceModel;
   final Value<int?> initialBatteryPercent;
@@ -1599,6 +1645,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
     this.endedAt = const Value.absent(),
     this.durationSeconds = const Value.absent(),
     this.configurationJson = const Value.absent(),
+    this.sensorSpecsJson = const Value.absent(),
     this.deviceManufacturer = const Value.absent(),
     this.deviceModel = const Value.absent(),
     this.initialBatteryPercent = const Value.absent(),
@@ -1620,6 +1667,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
     this.endedAt = const Value.absent(),
     this.durationSeconds = const Value.absent(),
     this.configurationJson = const Value.absent(),
+    this.sensorSpecsJson = const Value.absent(),
     this.deviceManufacturer = const Value.absent(),
     this.deviceModel = const Value.absent(),
     this.initialBatteryPercent = const Value.absent(),
@@ -1641,6 +1689,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
     Expression<DateTime>? endedAt,
     Expression<int>? durationSeconds,
     Expression<String>? configurationJson,
+    Expression<String>? sensorSpecsJson,
     Expression<String>? deviceManufacturer,
     Expression<String>? deviceModel,
     Expression<int>? initialBatteryPercent,
@@ -1662,6 +1711,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
       if (endedAt != null) 'ended_at': endedAt,
       if (durationSeconds != null) 'duration_seconds': durationSeconds,
       if (configurationJson != null) 'configuration_json': configurationJson,
+      if (sensorSpecsJson != null) 'sensor_specs_json': sensorSpecsJson,
       if (deviceManufacturer != null) 'device_manufacturer': deviceManufacturer,
       if (deviceModel != null) 'device_model': deviceModel,
       if (initialBatteryPercent != null)
@@ -1688,6 +1738,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
     Value<DateTime?>? endedAt,
     Value<int>? durationSeconds,
     Value<String?>? configurationJson,
+    Value<String?>? sensorSpecsJson,
     Value<String?>? deviceManufacturer,
     Value<String?>? deviceModel,
     Value<int?>? initialBatteryPercent,
@@ -1709,6 +1760,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
       endedAt: endedAt ?? this.endedAt,
       durationSeconds: durationSeconds ?? this.durationSeconds,
       configurationJson: configurationJson ?? this.configurationJson,
+      sensorSpecsJson: sensorSpecsJson ?? this.sensorSpecsJson,
       deviceManufacturer: deviceManufacturer ?? this.deviceManufacturer,
       deviceModel: deviceModel ?? this.deviceModel,
       initialBatteryPercent:
@@ -1761,6 +1813,9 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
     if (configurationJson.present) {
       map['configuration_json'] = Variable<String>(configurationJson.value);
     }
+    if (sensorSpecsJson.present) {
+      map['sensor_specs_json'] = Variable<String>(sensorSpecsJson.value);
+    }
     if (deviceManufacturer.present) {
       map['device_manufacturer'] = Variable<String>(deviceManufacturer.value);
     }
@@ -1806,6 +1861,7 @@ class RunsTableCompanion extends UpdateCompanion<Run> {
           ..write('endedAt: $endedAt, ')
           ..write('durationSeconds: $durationSeconds, ')
           ..write('configurationJson: $configurationJson, ')
+          ..write('sensorSpecsJson: $sensorSpecsJson, ')
           ..write('deviceManufacturer: $deviceManufacturer, ')
           ..write('deviceModel: $deviceModel, ')
           ..write('initialBatteryPercent: $initialBatteryPercent, ')
@@ -1859,6 +1915,28 @@ class $SensorReadingsTableTable extends SensorReadingsTable
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordedAtMicrosMeta = const VerificationMeta(
+    'recordedAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> recordedAtMicros = GeneratedColumn<int>(
+    'recorded_at_micros',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recordedAtIsoMeta = const VerificationMeta(
+    'recordedAtIso',
+  );
+  @override
+  late final GeneratedColumn<String> recordedAtIso = GeneratedColumn<String>(
+    'recorded_at_iso',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _accelerometerXMeta = const VerificationMeta(
     'accelerometerX',
@@ -1926,17 +2004,43 @@ class $SensorReadingsTableTable extends SensorReadingsTable
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _gyroscopeRecordedAtMicrosMeta =
+      const VerificationMeta('gyroscopeRecordedAtMicros');
+  @override
+  late final GeneratedColumn<int> gyroscopeRecordedAtMicros =
+      GeneratedColumn<int>(
+        'gyroscope_recorded_at_micros',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _gyroscopeRecordedAtIsoMeta =
+      const VerificationMeta('gyroscopeRecordedAtIso');
+  @override
+  late final GeneratedColumn<String> gyroscopeRecordedAtIso =
+      GeneratedColumn<String>(
+        'gyroscope_recorded_at_iso',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     runId,
     recordedAt,
+    recordedAtMicros,
+    recordedAtIso,
     accelerometerX,
     accelerometerY,
     accelerometerZ,
     gyroscopeX,
     gyroscopeY,
     gyroscopeZ,
+    gyroscopeRecordedAtMicros,
+    gyroscopeRecordedAtIso,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1968,6 +2072,24 @@ class $SensorReadingsTableTable extends SensorReadingsTable
       );
     } else if (isInserting) {
       context.missing(_recordedAtMeta);
+    }
+    if (data.containsKey('recorded_at_micros')) {
+      context.handle(
+        _recordedAtMicrosMeta,
+        recordedAtMicros.isAcceptableOrUnknown(
+          data['recorded_at_micros']!,
+          _recordedAtMicrosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recorded_at_iso')) {
+      context.handle(
+        _recordedAtIsoMeta,
+        recordedAtIso.isAcceptableOrUnknown(
+          data['recorded_at_iso']!,
+          _recordedAtIsoMeta,
+        ),
+      );
     }
     if (data.containsKey('accelerometer_x')) {
       context.handle(
@@ -2020,6 +2142,24 @@ class $SensorReadingsTableTable extends SensorReadingsTable
         gyroscopeZ.isAcceptableOrUnknown(data['gyroscope_z']!, _gyroscopeZMeta),
       );
     }
+    if (data.containsKey('gyroscope_recorded_at_micros')) {
+      context.handle(
+        _gyroscopeRecordedAtMicrosMeta,
+        gyroscopeRecordedAtMicros.isAcceptableOrUnknown(
+          data['gyroscope_recorded_at_micros']!,
+          _gyroscopeRecordedAtMicrosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('gyroscope_recorded_at_iso')) {
+      context.handle(
+        _gyroscopeRecordedAtIsoMeta,
+        gyroscopeRecordedAtIso.isAcceptableOrUnknown(
+          data['gyroscope_recorded_at_iso']!,
+          _gyroscopeRecordedAtIsoMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2041,6 +2181,14 @@ class $SensorReadingsTableTable extends SensorReadingsTable
         DriftSqlType.dateTime,
         data['${effectivePrefix}recorded_at'],
       )!,
+      recordedAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_at_micros'],
+      ),
+      recordedAtIso: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recorded_at_iso'],
+      ),
       accelerometerX: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}accelerometer_x'],
@@ -2065,6 +2213,14 @@ class $SensorReadingsTableTable extends SensorReadingsTable
         DriftSqlType.double,
         data['${effectivePrefix}gyroscope_z'],
       ),
+      gyroscopeRecordedAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}gyroscope_recorded_at_micros'],
+      ),
+      gyroscopeRecordedAtIso: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}gyroscope_recorded_at_iso'],
+      ),
     );
   }
 
@@ -2078,22 +2234,30 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
   final int id;
   final int runId;
   final DateTime recordedAt;
+  final int? recordedAtMicros;
+  final String? recordedAtIso;
   final double accelerometerX;
   final double accelerometerY;
   final double accelerometerZ;
   final double? gyroscopeX;
   final double? gyroscopeY;
   final double? gyroscopeZ;
+  final int? gyroscopeRecordedAtMicros;
+  final String? gyroscopeRecordedAtIso;
   const SensorReading({
     required this.id,
     required this.runId,
     required this.recordedAt,
+    this.recordedAtMicros,
+    this.recordedAtIso,
     required this.accelerometerX,
     required this.accelerometerY,
     required this.accelerometerZ,
     this.gyroscopeX,
     this.gyroscopeY,
     this.gyroscopeZ,
+    this.gyroscopeRecordedAtMicros,
+    this.gyroscopeRecordedAtIso,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2101,6 +2265,12 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
     map['id'] = Variable<int>(id);
     map['run_id'] = Variable<int>(runId);
     map['recorded_at'] = Variable<DateTime>(recordedAt);
+    if (!nullToAbsent || recordedAtMicros != null) {
+      map['recorded_at_micros'] = Variable<int>(recordedAtMicros);
+    }
+    if (!nullToAbsent || recordedAtIso != null) {
+      map['recorded_at_iso'] = Variable<String>(recordedAtIso);
+    }
     map['accelerometer_x'] = Variable<double>(accelerometerX);
     map['accelerometer_y'] = Variable<double>(accelerometerY);
     map['accelerometer_z'] = Variable<double>(accelerometerZ);
@@ -2113,6 +2283,16 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
     if (!nullToAbsent || gyroscopeZ != null) {
       map['gyroscope_z'] = Variable<double>(gyroscopeZ);
     }
+    if (!nullToAbsent || gyroscopeRecordedAtMicros != null) {
+      map['gyroscope_recorded_at_micros'] = Variable<int>(
+        gyroscopeRecordedAtMicros,
+      );
+    }
+    if (!nullToAbsent || gyroscopeRecordedAtIso != null) {
+      map['gyroscope_recorded_at_iso'] = Variable<String>(
+        gyroscopeRecordedAtIso,
+      );
+    }
     return map;
   }
 
@@ -2121,6 +2301,12 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
       id: Value(id),
       runId: Value(runId),
       recordedAt: Value(recordedAt),
+      recordedAtMicros: recordedAtMicros == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recordedAtMicros),
+      recordedAtIso: recordedAtIso == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recordedAtIso),
       accelerometerX: Value(accelerometerX),
       accelerometerY: Value(accelerometerY),
       accelerometerZ: Value(accelerometerZ),
@@ -2133,6 +2319,13 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
       gyroscopeZ: gyroscopeZ == null && nullToAbsent
           ? const Value.absent()
           : Value(gyroscopeZ),
+      gyroscopeRecordedAtMicros:
+          gyroscopeRecordedAtMicros == null && nullToAbsent
+          ? const Value.absent()
+          : Value(gyroscopeRecordedAtMicros),
+      gyroscopeRecordedAtIso: gyroscopeRecordedAtIso == null && nullToAbsent
+          ? const Value.absent()
+          : Value(gyroscopeRecordedAtIso),
     );
   }
 
@@ -2145,12 +2338,20 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
       id: serializer.fromJson<int>(json['id']),
       runId: serializer.fromJson<int>(json['runId']),
       recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
+      recordedAtMicros: serializer.fromJson<int?>(json['recordedAtMicros']),
+      recordedAtIso: serializer.fromJson<String?>(json['recordedAtIso']),
       accelerometerX: serializer.fromJson<double>(json['accelerometerX']),
       accelerometerY: serializer.fromJson<double>(json['accelerometerY']),
       accelerometerZ: serializer.fromJson<double>(json['accelerometerZ']),
       gyroscopeX: serializer.fromJson<double?>(json['gyroscopeX']),
       gyroscopeY: serializer.fromJson<double?>(json['gyroscopeY']),
       gyroscopeZ: serializer.fromJson<double?>(json['gyroscopeZ']),
+      gyroscopeRecordedAtMicros: serializer.fromJson<int?>(
+        json['gyroscopeRecordedAtMicros'],
+      ),
+      gyroscopeRecordedAtIso: serializer.fromJson<String?>(
+        json['gyroscopeRecordedAtIso'],
+      ),
     );
   }
   @override
@@ -2160,12 +2361,20 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
       'id': serializer.toJson<int>(id),
       'runId': serializer.toJson<int>(runId),
       'recordedAt': serializer.toJson<DateTime>(recordedAt),
+      'recordedAtMicros': serializer.toJson<int?>(recordedAtMicros),
+      'recordedAtIso': serializer.toJson<String?>(recordedAtIso),
       'accelerometerX': serializer.toJson<double>(accelerometerX),
       'accelerometerY': serializer.toJson<double>(accelerometerY),
       'accelerometerZ': serializer.toJson<double>(accelerometerZ),
       'gyroscopeX': serializer.toJson<double?>(gyroscopeX),
       'gyroscopeY': serializer.toJson<double?>(gyroscopeY),
       'gyroscopeZ': serializer.toJson<double?>(gyroscopeZ),
+      'gyroscopeRecordedAtMicros': serializer.toJson<int?>(
+        gyroscopeRecordedAtMicros,
+      ),
+      'gyroscopeRecordedAtIso': serializer.toJson<String?>(
+        gyroscopeRecordedAtIso,
+      ),
     };
   }
 
@@ -2173,22 +2382,38 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
     int? id,
     int? runId,
     DateTime? recordedAt,
+    Value<int?> recordedAtMicros = const Value.absent(),
+    Value<String?> recordedAtIso = const Value.absent(),
     double? accelerometerX,
     double? accelerometerY,
     double? accelerometerZ,
     Value<double?> gyroscopeX = const Value.absent(),
     Value<double?> gyroscopeY = const Value.absent(),
     Value<double?> gyroscopeZ = const Value.absent(),
+    Value<int?> gyroscopeRecordedAtMicros = const Value.absent(),
+    Value<String?> gyroscopeRecordedAtIso = const Value.absent(),
   }) => SensorReading(
     id: id ?? this.id,
     runId: runId ?? this.runId,
     recordedAt: recordedAt ?? this.recordedAt,
+    recordedAtMicros: recordedAtMicros.present
+        ? recordedAtMicros.value
+        : this.recordedAtMicros,
+    recordedAtIso: recordedAtIso.present
+        ? recordedAtIso.value
+        : this.recordedAtIso,
     accelerometerX: accelerometerX ?? this.accelerometerX,
     accelerometerY: accelerometerY ?? this.accelerometerY,
     accelerometerZ: accelerometerZ ?? this.accelerometerZ,
     gyroscopeX: gyroscopeX.present ? gyroscopeX.value : this.gyroscopeX,
     gyroscopeY: gyroscopeY.present ? gyroscopeY.value : this.gyroscopeY,
     gyroscopeZ: gyroscopeZ.present ? gyroscopeZ.value : this.gyroscopeZ,
+    gyroscopeRecordedAtMicros: gyroscopeRecordedAtMicros.present
+        ? gyroscopeRecordedAtMicros.value
+        : this.gyroscopeRecordedAtMicros,
+    gyroscopeRecordedAtIso: gyroscopeRecordedAtIso.present
+        ? gyroscopeRecordedAtIso.value
+        : this.gyroscopeRecordedAtIso,
   );
   SensorReading copyWithCompanion(SensorReadingsTableCompanion data) {
     return SensorReading(
@@ -2197,6 +2422,12 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
       recordedAt: data.recordedAt.present
           ? data.recordedAt.value
           : this.recordedAt,
+      recordedAtMicros: data.recordedAtMicros.present
+          ? data.recordedAtMicros.value
+          : this.recordedAtMicros,
+      recordedAtIso: data.recordedAtIso.present
+          ? data.recordedAtIso.value
+          : this.recordedAtIso,
       accelerometerX: data.accelerometerX.present
           ? data.accelerometerX.value
           : this.accelerometerX,
@@ -2215,6 +2446,12 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
       gyroscopeZ: data.gyroscopeZ.present
           ? data.gyroscopeZ.value
           : this.gyroscopeZ,
+      gyroscopeRecordedAtMicros: data.gyroscopeRecordedAtMicros.present
+          ? data.gyroscopeRecordedAtMicros.value
+          : this.gyroscopeRecordedAtMicros,
+      gyroscopeRecordedAtIso: data.gyroscopeRecordedAtIso.present
+          ? data.gyroscopeRecordedAtIso.value
+          : this.gyroscopeRecordedAtIso,
     );
   }
 
@@ -2224,12 +2461,16 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
           ..write('id: $id, ')
           ..write('runId: $runId, ')
           ..write('recordedAt: $recordedAt, ')
+          ..write('recordedAtMicros: $recordedAtMicros, ')
+          ..write('recordedAtIso: $recordedAtIso, ')
           ..write('accelerometerX: $accelerometerX, ')
           ..write('accelerometerY: $accelerometerY, ')
           ..write('accelerometerZ: $accelerometerZ, ')
           ..write('gyroscopeX: $gyroscopeX, ')
           ..write('gyroscopeY: $gyroscopeY, ')
-          ..write('gyroscopeZ: $gyroscopeZ')
+          ..write('gyroscopeZ: $gyroscopeZ, ')
+          ..write('gyroscopeRecordedAtMicros: $gyroscopeRecordedAtMicros, ')
+          ..write('gyroscopeRecordedAtIso: $gyroscopeRecordedAtIso')
           ..write(')'))
         .toString();
   }
@@ -2239,12 +2480,16 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
     id,
     runId,
     recordedAt,
+    recordedAtMicros,
+    recordedAtIso,
     accelerometerX,
     accelerometerY,
     accelerometerZ,
     gyroscopeX,
     gyroscopeY,
     gyroscopeZ,
+    gyroscopeRecordedAtMicros,
+    gyroscopeRecordedAtIso,
   );
   @override
   bool operator ==(Object other) =>
@@ -2253,45 +2498,61 @@ class SensorReading extends DataClass implements Insertable<SensorReading> {
           other.id == this.id &&
           other.runId == this.runId &&
           other.recordedAt == this.recordedAt &&
+          other.recordedAtMicros == this.recordedAtMicros &&
+          other.recordedAtIso == this.recordedAtIso &&
           other.accelerometerX == this.accelerometerX &&
           other.accelerometerY == this.accelerometerY &&
           other.accelerometerZ == this.accelerometerZ &&
           other.gyroscopeX == this.gyroscopeX &&
           other.gyroscopeY == this.gyroscopeY &&
-          other.gyroscopeZ == this.gyroscopeZ);
+          other.gyroscopeZ == this.gyroscopeZ &&
+          other.gyroscopeRecordedAtMicros == this.gyroscopeRecordedAtMicros &&
+          other.gyroscopeRecordedAtIso == this.gyroscopeRecordedAtIso);
 }
 
 class SensorReadingsTableCompanion extends UpdateCompanion<SensorReading> {
   final Value<int> id;
   final Value<int> runId;
   final Value<DateTime> recordedAt;
+  final Value<int?> recordedAtMicros;
+  final Value<String?> recordedAtIso;
   final Value<double> accelerometerX;
   final Value<double> accelerometerY;
   final Value<double> accelerometerZ;
   final Value<double?> gyroscopeX;
   final Value<double?> gyroscopeY;
   final Value<double?> gyroscopeZ;
+  final Value<int?> gyroscopeRecordedAtMicros;
+  final Value<String?> gyroscopeRecordedAtIso;
   const SensorReadingsTableCompanion({
     this.id = const Value.absent(),
     this.runId = const Value.absent(),
     this.recordedAt = const Value.absent(),
+    this.recordedAtMicros = const Value.absent(),
+    this.recordedAtIso = const Value.absent(),
     this.accelerometerX = const Value.absent(),
     this.accelerometerY = const Value.absent(),
     this.accelerometerZ = const Value.absent(),
     this.gyroscopeX = const Value.absent(),
     this.gyroscopeY = const Value.absent(),
     this.gyroscopeZ = const Value.absent(),
+    this.gyroscopeRecordedAtMicros = const Value.absent(),
+    this.gyroscopeRecordedAtIso = const Value.absent(),
   });
   SensorReadingsTableCompanion.insert({
     this.id = const Value.absent(),
     required int runId,
     required DateTime recordedAt,
+    this.recordedAtMicros = const Value.absent(),
+    this.recordedAtIso = const Value.absent(),
     required double accelerometerX,
     required double accelerometerY,
     required double accelerometerZ,
     this.gyroscopeX = const Value.absent(),
     this.gyroscopeY = const Value.absent(),
     this.gyroscopeZ = const Value.absent(),
+    this.gyroscopeRecordedAtMicros = const Value.absent(),
+    this.gyroscopeRecordedAtIso = const Value.absent(),
   }) : runId = Value(runId),
        recordedAt = Value(recordedAt),
        accelerometerX = Value(accelerometerX),
@@ -2301,23 +2562,33 @@ class SensorReadingsTableCompanion extends UpdateCompanion<SensorReading> {
     Expression<int>? id,
     Expression<int>? runId,
     Expression<DateTime>? recordedAt,
+    Expression<int>? recordedAtMicros,
+    Expression<String>? recordedAtIso,
     Expression<double>? accelerometerX,
     Expression<double>? accelerometerY,
     Expression<double>? accelerometerZ,
     Expression<double>? gyroscopeX,
     Expression<double>? gyroscopeY,
     Expression<double>? gyroscopeZ,
+    Expression<int>? gyroscopeRecordedAtMicros,
+    Expression<String>? gyroscopeRecordedAtIso,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (runId != null) 'run_id': runId,
       if (recordedAt != null) 'recorded_at': recordedAt,
+      if (recordedAtMicros != null) 'recorded_at_micros': recordedAtMicros,
+      if (recordedAtIso != null) 'recorded_at_iso': recordedAtIso,
       if (accelerometerX != null) 'accelerometer_x': accelerometerX,
       if (accelerometerY != null) 'accelerometer_y': accelerometerY,
       if (accelerometerZ != null) 'accelerometer_z': accelerometerZ,
       if (gyroscopeX != null) 'gyroscope_x': gyroscopeX,
       if (gyroscopeY != null) 'gyroscope_y': gyroscopeY,
       if (gyroscopeZ != null) 'gyroscope_z': gyroscopeZ,
+      if (gyroscopeRecordedAtMicros != null)
+        'gyroscope_recorded_at_micros': gyroscopeRecordedAtMicros,
+      if (gyroscopeRecordedAtIso != null)
+        'gyroscope_recorded_at_iso': gyroscopeRecordedAtIso,
     });
   }
 
@@ -2325,23 +2596,33 @@ class SensorReadingsTableCompanion extends UpdateCompanion<SensorReading> {
     Value<int>? id,
     Value<int>? runId,
     Value<DateTime>? recordedAt,
+    Value<int?>? recordedAtMicros,
+    Value<String?>? recordedAtIso,
     Value<double>? accelerometerX,
     Value<double>? accelerometerY,
     Value<double>? accelerometerZ,
     Value<double?>? gyroscopeX,
     Value<double?>? gyroscopeY,
     Value<double?>? gyroscopeZ,
+    Value<int?>? gyroscopeRecordedAtMicros,
+    Value<String?>? gyroscopeRecordedAtIso,
   }) {
     return SensorReadingsTableCompanion(
       id: id ?? this.id,
       runId: runId ?? this.runId,
       recordedAt: recordedAt ?? this.recordedAt,
+      recordedAtMicros: recordedAtMicros ?? this.recordedAtMicros,
+      recordedAtIso: recordedAtIso ?? this.recordedAtIso,
       accelerometerX: accelerometerX ?? this.accelerometerX,
       accelerometerY: accelerometerY ?? this.accelerometerY,
       accelerometerZ: accelerometerZ ?? this.accelerometerZ,
       gyroscopeX: gyroscopeX ?? this.gyroscopeX,
       gyroscopeY: gyroscopeY ?? this.gyroscopeY,
       gyroscopeZ: gyroscopeZ ?? this.gyroscopeZ,
+      gyroscopeRecordedAtMicros:
+          gyroscopeRecordedAtMicros ?? this.gyroscopeRecordedAtMicros,
+      gyroscopeRecordedAtIso:
+          gyroscopeRecordedAtIso ?? this.gyroscopeRecordedAtIso,
     );
   }
 
@@ -2356,6 +2637,12 @@ class SensorReadingsTableCompanion extends UpdateCompanion<SensorReading> {
     }
     if (recordedAt.present) {
       map['recorded_at'] = Variable<DateTime>(recordedAt.value);
+    }
+    if (recordedAtMicros.present) {
+      map['recorded_at_micros'] = Variable<int>(recordedAtMicros.value);
+    }
+    if (recordedAtIso.present) {
+      map['recorded_at_iso'] = Variable<String>(recordedAtIso.value);
     }
     if (accelerometerX.present) {
       map['accelerometer_x'] = Variable<double>(accelerometerX.value);
@@ -2375,6 +2662,16 @@ class SensorReadingsTableCompanion extends UpdateCompanion<SensorReading> {
     if (gyroscopeZ.present) {
       map['gyroscope_z'] = Variable<double>(gyroscopeZ.value);
     }
+    if (gyroscopeRecordedAtMicros.present) {
+      map['gyroscope_recorded_at_micros'] = Variable<int>(
+        gyroscopeRecordedAtMicros.value,
+      );
+    }
+    if (gyroscopeRecordedAtIso.present) {
+      map['gyroscope_recorded_at_iso'] = Variable<String>(
+        gyroscopeRecordedAtIso.value,
+      );
+    }
     return map;
   }
 
@@ -2384,12 +2681,16 @@ class SensorReadingsTableCompanion extends UpdateCompanion<SensorReading> {
           ..write('id: $id, ')
           ..write('runId: $runId, ')
           ..write('recordedAt: $recordedAt, ')
+          ..write('recordedAtMicros: $recordedAtMicros, ')
+          ..write('recordedAtIso: $recordedAtIso, ')
           ..write('accelerometerX: $accelerometerX, ')
           ..write('accelerometerY: $accelerometerY, ')
           ..write('accelerometerZ: $accelerometerZ, ')
           ..write('gyroscopeX: $gyroscopeX, ')
           ..write('gyroscopeY: $gyroscopeY, ')
-          ..write('gyroscopeZ: $gyroscopeZ')
+          ..write('gyroscopeZ: $gyroscopeZ, ')
+          ..write('gyroscopeRecordedAtMicros: $gyroscopeRecordedAtMicros, ')
+          ..write('gyroscopeRecordedAtIso: $gyroscopeRecordedAtIso')
           ..write(')'))
         .toString();
   }
@@ -2436,6 +2737,28 @@ class $GpsPointsTableTable extends GpsPointsTable
     false,
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordedAtMicrosMeta = const VerificationMeta(
+    'recordedAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> recordedAtMicros = GeneratedColumn<int>(
+    'recorded_at_micros',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recordedAtIsoMeta = const VerificationMeta(
+    'recordedAtIso',
+  );
+  @override
+  late final GeneratedColumn<String> recordedAtIso = GeneratedColumn<String>(
+    'recorded_at_iso',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _latitudeMeta = const VerificationMeta(
     'latitude',
@@ -2508,6 +2831,8 @@ class $GpsPointsTableTable extends GpsPointsTable
     id,
     runId,
     recordedAt,
+    recordedAtMicros,
+    recordedAtIso,
     latitude,
     longitude,
     altitudeMeters,
@@ -2545,6 +2870,24 @@ class $GpsPointsTableTable extends GpsPointsTable
       );
     } else if (isInserting) {
       context.missing(_recordedAtMeta);
+    }
+    if (data.containsKey('recorded_at_micros')) {
+      context.handle(
+        _recordedAtMicrosMeta,
+        recordedAtMicros.isAcceptableOrUnknown(
+          data['recorded_at_micros']!,
+          _recordedAtMicrosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recorded_at_iso')) {
+      context.handle(
+        _recordedAtIsoMeta,
+        recordedAtIso.isAcceptableOrUnknown(
+          data['recorded_at_iso']!,
+          _recordedAtIsoMeta,
+        ),
+      );
     }
     if (data.containsKey('latitude')) {
       context.handle(
@@ -2619,6 +2962,14 @@ class $GpsPointsTableTable extends GpsPointsTable
         DriftSqlType.dateTime,
         data['${effectivePrefix}recorded_at'],
       )!,
+      recordedAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_at_micros'],
+      ),
+      recordedAtIso: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recorded_at_iso'],
+      ),
       latitude: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}latitude'],
@@ -2656,6 +3007,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
   final int id;
   final int runId;
   final DateTime recordedAt;
+  final int? recordedAtMicros;
+  final String? recordedAtIso;
   final double latitude;
   final double longitude;
   final double? altitudeMeters;
@@ -2666,6 +3019,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
     required this.id,
     required this.runId,
     required this.recordedAt,
+    this.recordedAtMicros,
+    this.recordedAtIso,
     required this.latitude,
     required this.longitude,
     this.altitudeMeters,
@@ -2679,6 +3034,12 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
     map['id'] = Variable<int>(id);
     map['run_id'] = Variable<int>(runId);
     map['recorded_at'] = Variable<DateTime>(recordedAt);
+    if (!nullToAbsent || recordedAtMicros != null) {
+      map['recorded_at_micros'] = Variable<int>(recordedAtMicros);
+    }
+    if (!nullToAbsent || recordedAtIso != null) {
+      map['recorded_at_iso'] = Variable<String>(recordedAtIso);
+    }
     map['latitude'] = Variable<double>(latitude);
     map['longitude'] = Variable<double>(longitude);
     if (!nullToAbsent || altitudeMeters != null) {
@@ -2701,6 +3062,12 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
       id: Value(id),
       runId: Value(runId),
       recordedAt: Value(recordedAt),
+      recordedAtMicros: recordedAtMicros == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recordedAtMicros),
+      recordedAtIso: recordedAtIso == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recordedAtIso),
       latitude: Value(latitude),
       longitude: Value(longitude),
       altitudeMeters: altitudeMeters == null && nullToAbsent
@@ -2727,6 +3094,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
       id: serializer.fromJson<int>(json['id']),
       runId: serializer.fromJson<int>(json['runId']),
       recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
+      recordedAtMicros: serializer.fromJson<int?>(json['recordedAtMicros']),
+      recordedAtIso: serializer.fromJson<String?>(json['recordedAtIso']),
       latitude: serializer.fromJson<double>(json['latitude']),
       longitude: serializer.fromJson<double>(json['longitude']),
       altitudeMeters: serializer.fromJson<double?>(json['altitudeMeters']),
@@ -2744,6 +3113,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
       'id': serializer.toJson<int>(id),
       'runId': serializer.toJson<int>(runId),
       'recordedAt': serializer.toJson<DateTime>(recordedAt),
+      'recordedAtMicros': serializer.toJson<int?>(recordedAtMicros),
+      'recordedAtIso': serializer.toJson<String?>(recordedAtIso),
       'latitude': serializer.toJson<double>(latitude),
       'longitude': serializer.toJson<double>(longitude),
       'altitudeMeters': serializer.toJson<double?>(altitudeMeters),
@@ -2757,6 +3128,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
     int? id,
     int? runId,
     DateTime? recordedAt,
+    Value<int?> recordedAtMicros = const Value.absent(),
+    Value<String?> recordedAtIso = const Value.absent(),
     double? latitude,
     double? longitude,
     Value<double?> altitudeMeters = const Value.absent(),
@@ -2767,6 +3140,12 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
     id: id ?? this.id,
     runId: runId ?? this.runId,
     recordedAt: recordedAt ?? this.recordedAt,
+    recordedAtMicros: recordedAtMicros.present
+        ? recordedAtMicros.value
+        : this.recordedAtMicros,
+    recordedAtIso: recordedAtIso.present
+        ? recordedAtIso.value
+        : this.recordedAtIso,
     latitude: latitude ?? this.latitude,
     longitude: longitude ?? this.longitude,
     altitudeMeters: altitudeMeters.present
@@ -2789,6 +3168,12 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
       recordedAt: data.recordedAt.present
           ? data.recordedAt.value
           : this.recordedAt,
+      recordedAtMicros: data.recordedAtMicros.present
+          ? data.recordedAtMicros.value
+          : this.recordedAtMicros,
+      recordedAtIso: data.recordedAtIso.present
+          ? data.recordedAtIso.value
+          : this.recordedAtIso,
       latitude: data.latitude.present ? data.latitude.value : this.latitude,
       longitude: data.longitude.present ? data.longitude.value : this.longitude,
       altitudeMeters: data.altitudeMeters.present
@@ -2812,6 +3197,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
           ..write('id: $id, ')
           ..write('runId: $runId, ')
           ..write('recordedAt: $recordedAt, ')
+          ..write('recordedAtMicros: $recordedAtMicros, ')
+          ..write('recordedAtIso: $recordedAtIso, ')
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
           ..write('altitudeMeters: $altitudeMeters, ')
@@ -2827,6 +3214,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
     id,
     runId,
     recordedAt,
+    recordedAtMicros,
+    recordedAtIso,
     latitude,
     longitude,
     altitudeMeters,
@@ -2841,6 +3230,8 @@ class GpsPoint extends DataClass implements Insertable<GpsPoint> {
           other.id == this.id &&
           other.runId == this.runId &&
           other.recordedAt == this.recordedAt &&
+          other.recordedAtMicros == this.recordedAtMicros &&
+          other.recordedAtIso == this.recordedAtIso &&
           other.latitude == this.latitude &&
           other.longitude == this.longitude &&
           other.altitudeMeters == this.altitudeMeters &&
@@ -2853,6 +3244,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
   final Value<int> id;
   final Value<int> runId;
   final Value<DateTime> recordedAt;
+  final Value<int?> recordedAtMicros;
+  final Value<String?> recordedAtIso;
   final Value<double> latitude;
   final Value<double> longitude;
   final Value<double?> altitudeMeters;
@@ -2863,6 +3256,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
     this.id = const Value.absent(),
     this.runId = const Value.absent(),
     this.recordedAt = const Value.absent(),
+    this.recordedAtMicros = const Value.absent(),
+    this.recordedAtIso = const Value.absent(),
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
     this.altitudeMeters = const Value.absent(),
@@ -2874,6 +3269,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
     this.id = const Value.absent(),
     required int runId,
     required DateTime recordedAt,
+    this.recordedAtMicros = const Value.absent(),
+    this.recordedAtIso = const Value.absent(),
     required double latitude,
     required double longitude,
     this.altitudeMeters = const Value.absent(),
@@ -2888,6 +3285,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
     Expression<int>? id,
     Expression<int>? runId,
     Expression<DateTime>? recordedAt,
+    Expression<int>? recordedAtMicros,
+    Expression<String>? recordedAtIso,
     Expression<double>? latitude,
     Expression<double>? longitude,
     Expression<double>? altitudeMeters,
@@ -2899,6 +3298,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
       if (id != null) 'id': id,
       if (runId != null) 'run_id': runId,
       if (recordedAt != null) 'recorded_at': recordedAt,
+      if (recordedAtMicros != null) 'recorded_at_micros': recordedAtMicros,
+      if (recordedAtIso != null) 'recorded_at_iso': recordedAtIso,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
       if (altitudeMeters != null) 'altitude_meters': altitudeMeters,
@@ -2913,6 +3314,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
     Value<int>? id,
     Value<int>? runId,
     Value<DateTime>? recordedAt,
+    Value<int?>? recordedAtMicros,
+    Value<String?>? recordedAtIso,
     Value<double>? latitude,
     Value<double>? longitude,
     Value<double?>? altitudeMeters,
@@ -2924,6 +3327,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
       id: id ?? this.id,
       runId: runId ?? this.runId,
       recordedAt: recordedAt ?? this.recordedAt,
+      recordedAtMicros: recordedAtMicros ?? this.recordedAtMicros,
+      recordedAtIso: recordedAtIso ?? this.recordedAtIso,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
       altitudeMeters: altitudeMeters ?? this.altitudeMeters,
@@ -2944,6 +3349,12 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
     }
     if (recordedAt.present) {
       map['recorded_at'] = Variable<DateTime>(recordedAt.value);
+    }
+    if (recordedAtMicros.present) {
+      map['recorded_at_micros'] = Variable<int>(recordedAtMicros.value);
+    }
+    if (recordedAtIso.present) {
+      map['recorded_at_iso'] = Variable<String>(recordedAtIso.value);
     }
     if (latitude.present) {
       map['latitude'] = Variable<double>(latitude.value);
@@ -2974,6 +3385,8 @@ class GpsPointsTableCompanion extends UpdateCompanion<GpsPoint> {
           ..write('id: $id, ')
           ..write('runId: $runId, ')
           ..write('recordedAt: $recordedAt, ')
+          ..write('recordedAtMicros: $recordedAtMicros, ')
+          ..write('recordedAtIso: $recordedAtIso, ')
           ..write('latitude: $latitude, ')
           ..write('longitude: $longitude, ')
           ..write('altitudeMeters: $altitudeMeters, ')
@@ -3049,6 +3462,28 @@ class $MediaRecordsTableTable extends MediaRecordsTable
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _recordedAtMicrosMeta = const VerificationMeta(
+    'recordedAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> recordedAtMicros = GeneratedColumn<int>(
+    'recorded_at_micros',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recordedAtIsoMeta = const VerificationMeta(
+    'recordedAtIso',
+  );
+  @override
+  late final GeneratedColumn<String> recordedAtIso = GeneratedColumn<String>(
+    'recorded_at_iso',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _latitudeMeta = const VerificationMeta(
     'latitude',
   );
@@ -3071,6 +3506,50 @@ class $MediaRecordsTableTable extends MediaRecordsTable
     type: DriftSqlType.double,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _odometerKmMeta = const VerificationMeta(
+    'odometerKm',
+  );
+  @override
+  late final GeneratedColumn<double> odometerKm = GeneratedColumn<double>(
+    'odometer_km',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _altitudeMetersMeta = const VerificationMeta(
+    'altitudeMeters',
+  );
+  @override
+  late final GeneratedColumn<double> altitudeMeters = GeneratedColumn<double>(
+    'altitude_meters',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _speedMetersPerSecondMeta =
+      const VerificationMeta('speedMetersPerSecond');
+  @override
+  late final GeneratedColumn<double> speedMetersPerSecond =
+      GeneratedColumn<double>(
+        'speed_meters_per_second',
+        aliasedName,
+        true,
+        type: DriftSqlType.double,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _accuracyMetersMeta = const VerificationMeta(
+    'accuracyMeters',
+  );
+  @override
+  late final GeneratedColumn<double> accuracyMeters = GeneratedColumn<double>(
+    'accuracy_meters',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3078,8 +3557,14 @@ class $MediaRecordsTableTable extends MediaRecordsTable
     mediaType,
     filePath,
     recordedAt,
+    recordedAtMicros,
+    recordedAtIso,
     latitude,
     longitude,
+    odometerKm,
+    altitudeMeters,
+    speedMetersPerSecond,
+    accuracyMeters,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3128,6 +3613,24 @@ class $MediaRecordsTableTable extends MediaRecordsTable
     } else if (isInserting) {
       context.missing(_recordedAtMeta);
     }
+    if (data.containsKey('recorded_at_micros')) {
+      context.handle(
+        _recordedAtMicrosMeta,
+        recordedAtMicros.isAcceptableOrUnknown(
+          data['recorded_at_micros']!,
+          _recordedAtMicrosMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recorded_at_iso')) {
+      context.handle(
+        _recordedAtIsoMeta,
+        recordedAtIso.isAcceptableOrUnknown(
+          data['recorded_at_iso']!,
+          _recordedAtIsoMeta,
+        ),
+      );
+    }
     if (data.containsKey('latitude')) {
       context.handle(
         _latitudeMeta,
@@ -3138,6 +3641,39 @@ class $MediaRecordsTableTable extends MediaRecordsTable
       context.handle(
         _longitudeMeta,
         longitude.isAcceptableOrUnknown(data['longitude']!, _longitudeMeta),
+      );
+    }
+    if (data.containsKey('odometer_km')) {
+      context.handle(
+        _odometerKmMeta,
+        odometerKm.isAcceptableOrUnknown(data['odometer_km']!, _odometerKmMeta),
+      );
+    }
+    if (data.containsKey('altitude_meters')) {
+      context.handle(
+        _altitudeMetersMeta,
+        altitudeMeters.isAcceptableOrUnknown(
+          data['altitude_meters']!,
+          _altitudeMetersMeta,
+        ),
+      );
+    }
+    if (data.containsKey('speed_meters_per_second')) {
+      context.handle(
+        _speedMetersPerSecondMeta,
+        speedMetersPerSecond.isAcceptableOrUnknown(
+          data['speed_meters_per_second']!,
+          _speedMetersPerSecondMeta,
+        ),
+      );
+    }
+    if (data.containsKey('accuracy_meters')) {
+      context.handle(
+        _accuracyMetersMeta,
+        accuracyMeters.isAcceptableOrUnknown(
+          data['accuracy_meters']!,
+          _accuracyMetersMeta,
+        ),
       );
     }
     return context;
@@ -3169,6 +3705,14 @@ class $MediaRecordsTableTable extends MediaRecordsTable
         DriftSqlType.dateTime,
         data['${effectivePrefix}recorded_at'],
       )!,
+      recordedAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}recorded_at_micros'],
+      ),
+      recordedAtIso: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recorded_at_iso'],
+      ),
       latitude: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}latitude'],
@@ -3176,6 +3720,22 @@ class $MediaRecordsTableTable extends MediaRecordsTable
       longitude: attachedDatabase.typeMapping.read(
         DriftSqlType.double,
         data['${effectivePrefix}longitude'],
+      ),
+      odometerKm: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}odometer_km'],
+      ),
+      altitudeMeters: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}altitude_meters'],
+      ),
+      speedMetersPerSecond: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}speed_meters_per_second'],
+      ),
+      accuracyMeters: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}accuracy_meters'],
       ),
     );
   }
@@ -3192,16 +3752,28 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
   final String mediaType;
   final String filePath;
   final DateTime recordedAt;
+  final int? recordedAtMicros;
+  final String? recordedAtIso;
   final double? latitude;
   final double? longitude;
+  final double? odometerKm;
+  final double? altitudeMeters;
+  final double? speedMetersPerSecond;
+  final double? accuracyMeters;
   const MediaRecord({
     required this.id,
     required this.runId,
     required this.mediaType,
     required this.filePath,
     required this.recordedAt,
+    this.recordedAtMicros,
+    this.recordedAtIso,
     this.latitude,
     this.longitude,
+    this.odometerKm,
+    this.altitudeMeters,
+    this.speedMetersPerSecond,
+    this.accuracyMeters,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3211,11 +3783,29 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
     map['media_type'] = Variable<String>(mediaType);
     map['file_path'] = Variable<String>(filePath);
     map['recorded_at'] = Variable<DateTime>(recordedAt);
+    if (!nullToAbsent || recordedAtMicros != null) {
+      map['recorded_at_micros'] = Variable<int>(recordedAtMicros);
+    }
+    if (!nullToAbsent || recordedAtIso != null) {
+      map['recorded_at_iso'] = Variable<String>(recordedAtIso);
+    }
     if (!nullToAbsent || latitude != null) {
       map['latitude'] = Variable<double>(latitude);
     }
     if (!nullToAbsent || longitude != null) {
       map['longitude'] = Variable<double>(longitude);
+    }
+    if (!nullToAbsent || odometerKm != null) {
+      map['odometer_km'] = Variable<double>(odometerKm);
+    }
+    if (!nullToAbsent || altitudeMeters != null) {
+      map['altitude_meters'] = Variable<double>(altitudeMeters);
+    }
+    if (!nullToAbsent || speedMetersPerSecond != null) {
+      map['speed_meters_per_second'] = Variable<double>(speedMetersPerSecond);
+    }
+    if (!nullToAbsent || accuracyMeters != null) {
+      map['accuracy_meters'] = Variable<double>(accuracyMeters);
     }
     return map;
   }
@@ -3227,12 +3817,30 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
       mediaType: Value(mediaType),
       filePath: Value(filePath),
       recordedAt: Value(recordedAt),
+      recordedAtMicros: recordedAtMicros == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recordedAtMicros),
+      recordedAtIso: recordedAtIso == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recordedAtIso),
       latitude: latitude == null && nullToAbsent
           ? const Value.absent()
           : Value(latitude),
       longitude: longitude == null && nullToAbsent
           ? const Value.absent()
           : Value(longitude),
+      odometerKm: odometerKm == null && nullToAbsent
+          ? const Value.absent()
+          : Value(odometerKm),
+      altitudeMeters: altitudeMeters == null && nullToAbsent
+          ? const Value.absent()
+          : Value(altitudeMeters),
+      speedMetersPerSecond: speedMetersPerSecond == null && nullToAbsent
+          ? const Value.absent()
+          : Value(speedMetersPerSecond),
+      accuracyMeters: accuracyMeters == null && nullToAbsent
+          ? const Value.absent()
+          : Value(accuracyMeters),
     );
   }
 
@@ -3247,8 +3855,16 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
       mediaType: serializer.fromJson<String>(json['mediaType']),
       filePath: serializer.fromJson<String>(json['filePath']),
       recordedAt: serializer.fromJson<DateTime>(json['recordedAt']),
+      recordedAtMicros: serializer.fromJson<int?>(json['recordedAtMicros']),
+      recordedAtIso: serializer.fromJson<String?>(json['recordedAtIso']),
       latitude: serializer.fromJson<double?>(json['latitude']),
       longitude: serializer.fromJson<double?>(json['longitude']),
+      odometerKm: serializer.fromJson<double?>(json['odometerKm']),
+      altitudeMeters: serializer.fromJson<double?>(json['altitudeMeters']),
+      speedMetersPerSecond: serializer.fromJson<double?>(
+        json['speedMetersPerSecond'],
+      ),
+      accuracyMeters: serializer.fromJson<double?>(json['accuracyMeters']),
     );
   }
   @override
@@ -3260,8 +3876,14 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
       'mediaType': serializer.toJson<String>(mediaType),
       'filePath': serializer.toJson<String>(filePath),
       'recordedAt': serializer.toJson<DateTime>(recordedAt),
+      'recordedAtMicros': serializer.toJson<int?>(recordedAtMicros),
+      'recordedAtIso': serializer.toJson<String?>(recordedAtIso),
       'latitude': serializer.toJson<double?>(latitude),
       'longitude': serializer.toJson<double?>(longitude),
+      'odometerKm': serializer.toJson<double?>(odometerKm),
+      'altitudeMeters': serializer.toJson<double?>(altitudeMeters),
+      'speedMetersPerSecond': serializer.toJson<double?>(speedMetersPerSecond),
+      'accuracyMeters': serializer.toJson<double?>(accuracyMeters),
     };
   }
 
@@ -3271,16 +3893,38 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
     String? mediaType,
     String? filePath,
     DateTime? recordedAt,
+    Value<int?> recordedAtMicros = const Value.absent(),
+    Value<String?> recordedAtIso = const Value.absent(),
     Value<double?> latitude = const Value.absent(),
     Value<double?> longitude = const Value.absent(),
+    Value<double?> odometerKm = const Value.absent(),
+    Value<double?> altitudeMeters = const Value.absent(),
+    Value<double?> speedMetersPerSecond = const Value.absent(),
+    Value<double?> accuracyMeters = const Value.absent(),
   }) => MediaRecord(
     id: id ?? this.id,
     runId: runId ?? this.runId,
     mediaType: mediaType ?? this.mediaType,
     filePath: filePath ?? this.filePath,
     recordedAt: recordedAt ?? this.recordedAt,
+    recordedAtMicros: recordedAtMicros.present
+        ? recordedAtMicros.value
+        : this.recordedAtMicros,
+    recordedAtIso: recordedAtIso.present
+        ? recordedAtIso.value
+        : this.recordedAtIso,
     latitude: latitude.present ? latitude.value : this.latitude,
     longitude: longitude.present ? longitude.value : this.longitude,
+    odometerKm: odometerKm.present ? odometerKm.value : this.odometerKm,
+    altitudeMeters: altitudeMeters.present
+        ? altitudeMeters.value
+        : this.altitudeMeters,
+    speedMetersPerSecond: speedMetersPerSecond.present
+        ? speedMetersPerSecond.value
+        : this.speedMetersPerSecond,
+    accuracyMeters: accuracyMeters.present
+        ? accuracyMeters.value
+        : this.accuracyMeters,
   );
   MediaRecord copyWithCompanion(MediaRecordsTableCompanion data) {
     return MediaRecord(
@@ -3291,8 +3935,26 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
       recordedAt: data.recordedAt.present
           ? data.recordedAt.value
           : this.recordedAt,
+      recordedAtMicros: data.recordedAtMicros.present
+          ? data.recordedAtMicros.value
+          : this.recordedAtMicros,
+      recordedAtIso: data.recordedAtIso.present
+          ? data.recordedAtIso.value
+          : this.recordedAtIso,
       latitude: data.latitude.present ? data.latitude.value : this.latitude,
       longitude: data.longitude.present ? data.longitude.value : this.longitude,
+      odometerKm: data.odometerKm.present
+          ? data.odometerKm.value
+          : this.odometerKm,
+      altitudeMeters: data.altitudeMeters.present
+          ? data.altitudeMeters.value
+          : this.altitudeMeters,
+      speedMetersPerSecond: data.speedMetersPerSecond.present
+          ? data.speedMetersPerSecond.value
+          : this.speedMetersPerSecond,
+      accuracyMeters: data.accuracyMeters.present
+          ? data.accuracyMeters.value
+          : this.accuracyMeters,
     );
   }
 
@@ -3304,8 +3966,14 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
           ..write('mediaType: $mediaType, ')
           ..write('filePath: $filePath, ')
           ..write('recordedAt: $recordedAt, ')
+          ..write('recordedAtMicros: $recordedAtMicros, ')
+          ..write('recordedAtIso: $recordedAtIso, ')
           ..write('latitude: $latitude, ')
-          ..write('longitude: $longitude')
+          ..write('longitude: $longitude, ')
+          ..write('odometerKm: $odometerKm, ')
+          ..write('altitudeMeters: $altitudeMeters, ')
+          ..write('speedMetersPerSecond: $speedMetersPerSecond, ')
+          ..write('accuracyMeters: $accuracyMeters')
           ..write(')'))
         .toString();
   }
@@ -3317,8 +3985,14 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
     mediaType,
     filePath,
     recordedAt,
+    recordedAtMicros,
+    recordedAtIso,
     latitude,
     longitude,
+    odometerKm,
+    altitudeMeters,
+    speedMetersPerSecond,
+    accuracyMeters,
   );
   @override
   bool operator ==(Object other) =>
@@ -3329,8 +4003,14 @@ class MediaRecord extends DataClass implements Insertable<MediaRecord> {
           other.mediaType == this.mediaType &&
           other.filePath == this.filePath &&
           other.recordedAt == this.recordedAt &&
+          other.recordedAtMicros == this.recordedAtMicros &&
+          other.recordedAtIso == this.recordedAtIso &&
           other.latitude == this.latitude &&
-          other.longitude == this.longitude);
+          other.longitude == this.longitude &&
+          other.odometerKm == this.odometerKm &&
+          other.altitudeMeters == this.altitudeMeters &&
+          other.speedMetersPerSecond == this.speedMetersPerSecond &&
+          other.accuracyMeters == this.accuracyMeters);
 }
 
 class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
@@ -3339,16 +4019,28 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
   final Value<String> mediaType;
   final Value<String> filePath;
   final Value<DateTime> recordedAt;
+  final Value<int?> recordedAtMicros;
+  final Value<String?> recordedAtIso;
   final Value<double?> latitude;
   final Value<double?> longitude;
+  final Value<double?> odometerKm;
+  final Value<double?> altitudeMeters;
+  final Value<double?> speedMetersPerSecond;
+  final Value<double?> accuracyMeters;
   const MediaRecordsTableCompanion({
     this.id = const Value.absent(),
     this.runId = const Value.absent(),
     this.mediaType = const Value.absent(),
     this.filePath = const Value.absent(),
     this.recordedAt = const Value.absent(),
+    this.recordedAtMicros = const Value.absent(),
+    this.recordedAtIso = const Value.absent(),
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
+    this.odometerKm = const Value.absent(),
+    this.altitudeMeters = const Value.absent(),
+    this.speedMetersPerSecond = const Value.absent(),
+    this.accuracyMeters = const Value.absent(),
   });
   MediaRecordsTableCompanion.insert({
     this.id = const Value.absent(),
@@ -3356,8 +4048,14 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
     required String mediaType,
     required String filePath,
     required DateTime recordedAt,
+    this.recordedAtMicros = const Value.absent(),
+    this.recordedAtIso = const Value.absent(),
     this.latitude = const Value.absent(),
     this.longitude = const Value.absent(),
+    this.odometerKm = const Value.absent(),
+    this.altitudeMeters = const Value.absent(),
+    this.speedMetersPerSecond = const Value.absent(),
+    this.accuracyMeters = const Value.absent(),
   }) : runId = Value(runId),
        mediaType = Value(mediaType),
        filePath = Value(filePath),
@@ -3368,8 +4066,14 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
     Expression<String>? mediaType,
     Expression<String>? filePath,
     Expression<DateTime>? recordedAt,
+    Expression<int>? recordedAtMicros,
+    Expression<String>? recordedAtIso,
     Expression<double>? latitude,
     Expression<double>? longitude,
+    Expression<double>? odometerKm,
+    Expression<double>? altitudeMeters,
+    Expression<double>? speedMetersPerSecond,
+    Expression<double>? accuracyMeters,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3377,8 +4081,15 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
       if (mediaType != null) 'media_type': mediaType,
       if (filePath != null) 'file_path': filePath,
       if (recordedAt != null) 'recorded_at': recordedAt,
+      if (recordedAtMicros != null) 'recorded_at_micros': recordedAtMicros,
+      if (recordedAtIso != null) 'recorded_at_iso': recordedAtIso,
       if (latitude != null) 'latitude': latitude,
       if (longitude != null) 'longitude': longitude,
+      if (odometerKm != null) 'odometer_km': odometerKm,
+      if (altitudeMeters != null) 'altitude_meters': altitudeMeters,
+      if (speedMetersPerSecond != null)
+        'speed_meters_per_second': speedMetersPerSecond,
+      if (accuracyMeters != null) 'accuracy_meters': accuracyMeters,
     });
   }
 
@@ -3388,8 +4099,14 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
     Value<String>? mediaType,
     Value<String>? filePath,
     Value<DateTime>? recordedAt,
+    Value<int?>? recordedAtMicros,
+    Value<String?>? recordedAtIso,
     Value<double?>? latitude,
     Value<double?>? longitude,
+    Value<double?>? odometerKm,
+    Value<double?>? altitudeMeters,
+    Value<double?>? speedMetersPerSecond,
+    Value<double?>? accuracyMeters,
   }) {
     return MediaRecordsTableCompanion(
       id: id ?? this.id,
@@ -3397,8 +4114,14 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
       mediaType: mediaType ?? this.mediaType,
       filePath: filePath ?? this.filePath,
       recordedAt: recordedAt ?? this.recordedAt,
+      recordedAtMicros: recordedAtMicros ?? this.recordedAtMicros,
+      recordedAtIso: recordedAtIso ?? this.recordedAtIso,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
+      odometerKm: odometerKm ?? this.odometerKm,
+      altitudeMeters: altitudeMeters ?? this.altitudeMeters,
+      speedMetersPerSecond: speedMetersPerSecond ?? this.speedMetersPerSecond,
+      accuracyMeters: accuracyMeters ?? this.accuracyMeters,
     );
   }
 
@@ -3420,11 +4143,31 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
     if (recordedAt.present) {
       map['recorded_at'] = Variable<DateTime>(recordedAt.value);
     }
+    if (recordedAtMicros.present) {
+      map['recorded_at_micros'] = Variable<int>(recordedAtMicros.value);
+    }
+    if (recordedAtIso.present) {
+      map['recorded_at_iso'] = Variable<String>(recordedAtIso.value);
+    }
     if (latitude.present) {
       map['latitude'] = Variable<double>(latitude.value);
     }
     if (longitude.present) {
       map['longitude'] = Variable<double>(longitude.value);
+    }
+    if (odometerKm.present) {
+      map['odometer_km'] = Variable<double>(odometerKm.value);
+    }
+    if (altitudeMeters.present) {
+      map['altitude_meters'] = Variable<double>(altitudeMeters.value);
+    }
+    if (speedMetersPerSecond.present) {
+      map['speed_meters_per_second'] = Variable<double>(
+        speedMetersPerSecond.value,
+      );
+    }
+    if (accuracyMeters.present) {
+      map['accuracy_meters'] = Variable<double>(accuracyMeters.value);
     }
     return map;
   }
@@ -3437,8 +4180,14 @@ class MediaRecordsTableCompanion extends UpdateCompanion<MediaRecord> {
           ..write('mediaType: $mediaType, ')
           ..write('filePath: $filePath, ')
           ..write('recordedAt: $recordedAt, ')
+          ..write('recordedAtMicros: $recordedAtMicros, ')
+          ..write('recordedAtIso: $recordedAtIso, ')
           ..write('latitude: $latitude, ')
-          ..write('longitude: $longitude')
+          ..write('longitude: $longitude, ')
+          ..write('odometerKm: $odometerKm, ')
+          ..write('altitudeMeters: $altitudeMeters, ')
+          ..write('speedMetersPerSecond: $speedMetersPerSecond, ')
+          ..write('accuracyMeters: $accuracyMeters')
           ..write(')'))
         .toString();
   }
@@ -3937,6 +4686,7 @@ typedef $$RunsTableTableCreateCompanionBuilder =
       Value<DateTime?> endedAt,
       Value<int> durationSeconds,
       Value<String?> configurationJson,
+      Value<String?> sensorSpecsJson,
       Value<String?> deviceManufacturer,
       Value<String?> deviceModel,
       Value<int?> initialBatteryPercent,
@@ -3959,6 +4709,7 @@ typedef $$RunsTableTableUpdateCompanionBuilder =
       Value<DateTime?> endedAt,
       Value<int> durationSeconds,
       Value<String?> configurationJson,
+      Value<String?> sensorSpecsJson,
       Value<String?> deviceManufacturer,
       Value<String?> deviceModel,
       Value<int?> initialBatteryPercent,
@@ -4111,6 +4862,11 @@ class $$RunsTableTableFilterComposer
 
   ColumnFilters<String> get configurationJson => $composableBuilder(
     column: $table.configurationJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sensorSpecsJson => $composableBuilder(
+    column: $table.sensorSpecsJson,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4312,6 +5068,11 @@ class $$RunsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get sensorSpecsJson => $composableBuilder(
+    column: $table.sensorSpecsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get deviceManufacturer => $composableBuilder(
     column: $table.deviceManufacturer,
     builder: (column) => ColumnOrderings(column),
@@ -4418,6 +5179,11 @@ class $$RunsTableTableAnnotationComposer
 
   GeneratedColumn<String> get configurationJson => $composableBuilder(
     column: $table.configurationJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sensorSpecsJson => $composableBuilder(
+    column: $table.sensorSpecsJson,
     builder: (column) => column,
   );
 
@@ -4602,6 +5368,7 @@ class $$RunsTableTableTableManager
                 Value<DateTime?> endedAt = const Value.absent(),
                 Value<int> durationSeconds = const Value.absent(),
                 Value<String?> configurationJson = const Value.absent(),
+                Value<String?> sensorSpecsJson = const Value.absent(),
                 Value<String?> deviceManufacturer = const Value.absent(),
                 Value<String?> deviceModel = const Value.absent(),
                 Value<int?> initialBatteryPercent = const Value.absent(),
@@ -4623,6 +5390,7 @@ class $$RunsTableTableTableManager
                 endedAt: endedAt,
                 durationSeconds: durationSeconds,
                 configurationJson: configurationJson,
+                sensorSpecsJson: sensorSpecsJson,
                 deviceManufacturer: deviceManufacturer,
                 deviceModel: deviceModel,
                 initialBatteryPercent: initialBatteryPercent,
@@ -4645,6 +5413,7 @@ class $$RunsTableTableTableManager
                 Value<DateTime?> endedAt = const Value.absent(),
                 Value<int> durationSeconds = const Value.absent(),
                 Value<String?> configurationJson = const Value.absent(),
+                Value<String?> sensorSpecsJson = const Value.absent(),
                 Value<String?> deviceManufacturer = const Value.absent(),
                 Value<String?> deviceModel = const Value.absent(),
                 Value<int?> initialBatteryPercent = const Value.absent(),
@@ -4666,6 +5435,7 @@ class $$RunsTableTableTableManager
                 endedAt: endedAt,
                 durationSeconds: durationSeconds,
                 configurationJson: configurationJson,
+                sensorSpecsJson: sensorSpecsJson,
                 deviceManufacturer: deviceManufacturer,
                 deviceModel: deviceModel,
                 initialBatteryPercent: initialBatteryPercent,
@@ -4825,24 +5595,32 @@ typedef $$SensorReadingsTableTableCreateCompanionBuilder =
       Value<int> id,
       required int runId,
       required DateTime recordedAt,
+      Value<int?> recordedAtMicros,
+      Value<String?> recordedAtIso,
       required double accelerometerX,
       required double accelerometerY,
       required double accelerometerZ,
       Value<double?> gyroscopeX,
       Value<double?> gyroscopeY,
       Value<double?> gyroscopeZ,
+      Value<int?> gyroscopeRecordedAtMicros,
+      Value<String?> gyroscopeRecordedAtIso,
     });
 typedef $$SensorReadingsTableTableUpdateCompanionBuilder =
     SensorReadingsTableCompanion Function({
       Value<int> id,
       Value<int> runId,
       Value<DateTime> recordedAt,
+      Value<int?> recordedAtMicros,
+      Value<String?> recordedAtIso,
       Value<double> accelerometerX,
       Value<double> accelerometerY,
       Value<double> accelerometerZ,
       Value<double?> gyroscopeX,
       Value<double?> gyroscopeY,
       Value<double?> gyroscopeZ,
+      Value<int?> gyroscopeRecordedAtMicros,
+      Value<String?> gyroscopeRecordedAtIso,
     });
 
 final class $$SensorReadingsTableTableReferences
@@ -4895,6 +5673,16 @@ class $$SensorReadingsTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get accelerometerX => $composableBuilder(
     column: $table.accelerometerX,
     builder: (column) => ColumnFilters(column),
@@ -4922,6 +5710,16 @@ class $$SensorReadingsTableTableFilterComposer
 
   ColumnFilters<double> get gyroscopeZ => $composableBuilder(
     column: $table.gyroscopeZ,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get gyroscopeRecordedAtMicros => $composableBuilder(
+    column: $table.gyroscopeRecordedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get gyroscopeRecordedAtIso => $composableBuilder(
+    column: $table.gyroscopeRecordedAtIso,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4968,6 +5766,16 @@ class $$SensorReadingsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get accelerometerX => $composableBuilder(
     column: $table.accelerometerX,
     builder: (column) => ColumnOrderings(column),
@@ -4995,6 +5803,16 @@ class $$SensorReadingsTableTableOrderingComposer
 
   ColumnOrderings<double> get gyroscopeZ => $composableBuilder(
     column: $table.gyroscopeZ,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get gyroscopeRecordedAtMicros => $composableBuilder(
+    column: $table.gyroscopeRecordedAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get gyroscopeRecordedAtIso => $composableBuilder(
+    column: $table.gyroscopeRecordedAtIso,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -5039,6 +5857,16 @@ class $$SensorReadingsTableTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get accelerometerX => $composableBuilder(
     column: $table.accelerometerX,
     builder: (column) => column,
@@ -5066,6 +5894,16 @@ class $$SensorReadingsTableTableAnnotationComposer
 
   GeneratedColumn<double> get gyroscopeZ => $composableBuilder(
     column: $table.gyroscopeZ,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get gyroscopeRecordedAtMicros => $composableBuilder(
+    column: $table.gyroscopeRecordedAtMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get gyroscopeRecordedAtIso => $composableBuilder(
+    column: $table.gyroscopeRecordedAtIso,
     builder: (column) => column,
   );
 
@@ -5132,44 +5970,60 @@ class $$SensorReadingsTableTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<int> runId = const Value.absent(),
                 Value<DateTime> recordedAt = const Value.absent(),
+                Value<int?> recordedAtMicros = const Value.absent(),
+                Value<String?> recordedAtIso = const Value.absent(),
                 Value<double> accelerometerX = const Value.absent(),
                 Value<double> accelerometerY = const Value.absent(),
                 Value<double> accelerometerZ = const Value.absent(),
                 Value<double?> gyroscopeX = const Value.absent(),
                 Value<double?> gyroscopeY = const Value.absent(),
                 Value<double?> gyroscopeZ = const Value.absent(),
+                Value<int?> gyroscopeRecordedAtMicros = const Value.absent(),
+                Value<String?> gyroscopeRecordedAtIso = const Value.absent(),
               }) => SensorReadingsTableCompanion(
                 id: id,
                 runId: runId,
                 recordedAt: recordedAt,
+                recordedAtMicros: recordedAtMicros,
+                recordedAtIso: recordedAtIso,
                 accelerometerX: accelerometerX,
                 accelerometerY: accelerometerY,
                 accelerometerZ: accelerometerZ,
                 gyroscopeX: gyroscopeX,
                 gyroscopeY: gyroscopeY,
                 gyroscopeZ: gyroscopeZ,
+                gyroscopeRecordedAtMicros: gyroscopeRecordedAtMicros,
+                gyroscopeRecordedAtIso: gyroscopeRecordedAtIso,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 required int runId,
                 required DateTime recordedAt,
+                Value<int?> recordedAtMicros = const Value.absent(),
+                Value<String?> recordedAtIso = const Value.absent(),
                 required double accelerometerX,
                 required double accelerometerY,
                 required double accelerometerZ,
                 Value<double?> gyroscopeX = const Value.absent(),
                 Value<double?> gyroscopeY = const Value.absent(),
                 Value<double?> gyroscopeZ = const Value.absent(),
+                Value<int?> gyroscopeRecordedAtMicros = const Value.absent(),
+                Value<String?> gyroscopeRecordedAtIso = const Value.absent(),
               }) => SensorReadingsTableCompanion.insert(
                 id: id,
                 runId: runId,
                 recordedAt: recordedAt,
+                recordedAtMicros: recordedAtMicros,
+                recordedAtIso: recordedAtIso,
                 accelerometerX: accelerometerX,
                 accelerometerY: accelerometerY,
                 accelerometerZ: accelerometerZ,
                 gyroscopeX: gyroscopeX,
                 gyroscopeY: gyroscopeY,
                 gyroscopeZ: gyroscopeZ,
+                gyroscopeRecordedAtMicros: gyroscopeRecordedAtMicros,
+                gyroscopeRecordedAtIso: gyroscopeRecordedAtIso,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -5245,6 +6099,8 @@ typedef $$GpsPointsTableTableCreateCompanionBuilder =
       Value<int> id,
       required int runId,
       required DateTime recordedAt,
+      Value<int?> recordedAtMicros,
+      Value<String?> recordedAtIso,
       required double latitude,
       required double longitude,
       Value<double?> altitudeMeters,
@@ -5257,6 +6113,8 @@ typedef $$GpsPointsTableTableUpdateCompanionBuilder =
       Value<int> id,
       Value<int> runId,
       Value<DateTime> recordedAt,
+      Value<int?> recordedAtMicros,
+      Value<String?> recordedAtIso,
       Value<double> latitude,
       Value<double> longitude,
       Value<double?> altitudeMeters,
@@ -5307,6 +6165,16 @@ class $$GpsPointsTableTableFilterComposer
 
   ColumnFilters<DateTime> get recordedAt => $composableBuilder(
     column: $table.recordedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5383,6 +6251,16 @@ class $$GpsPointsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get latitude => $composableBuilder(
     column: $table.latitude,
     builder: (column) => ColumnOrderings(column),
@@ -5451,6 +6329,16 @@ class $$GpsPointsTableTableAnnotationComposer
 
   GeneratedColumn<DateTime> get recordedAt => $composableBuilder(
     column: $table.recordedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
     builder: (column) => column,
   );
 
@@ -5537,6 +6425,8 @@ class $$GpsPointsTableTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<int> runId = const Value.absent(),
                 Value<DateTime> recordedAt = const Value.absent(),
+                Value<int?> recordedAtMicros = const Value.absent(),
+                Value<String?> recordedAtIso = const Value.absent(),
                 Value<double> latitude = const Value.absent(),
                 Value<double> longitude = const Value.absent(),
                 Value<double?> altitudeMeters = const Value.absent(),
@@ -5547,6 +6437,8 @@ class $$GpsPointsTableTableTableManager
                 id: id,
                 runId: runId,
                 recordedAt: recordedAt,
+                recordedAtMicros: recordedAtMicros,
+                recordedAtIso: recordedAtIso,
                 latitude: latitude,
                 longitude: longitude,
                 altitudeMeters: altitudeMeters,
@@ -5559,6 +6451,8 @@ class $$GpsPointsTableTableTableManager
                 Value<int> id = const Value.absent(),
                 required int runId,
                 required DateTime recordedAt,
+                Value<int?> recordedAtMicros = const Value.absent(),
+                Value<String?> recordedAtIso = const Value.absent(),
                 required double latitude,
                 required double longitude,
                 Value<double?> altitudeMeters = const Value.absent(),
@@ -5569,6 +6463,8 @@ class $$GpsPointsTableTableTableManager
                 id: id,
                 runId: runId,
                 recordedAt: recordedAt,
+                recordedAtMicros: recordedAtMicros,
+                recordedAtIso: recordedAtIso,
                 latitude: latitude,
                 longitude: longitude,
                 altitudeMeters: altitudeMeters,
@@ -5651,8 +6547,14 @@ typedef $$MediaRecordsTableTableCreateCompanionBuilder =
       required String mediaType,
       required String filePath,
       required DateTime recordedAt,
+      Value<int?> recordedAtMicros,
+      Value<String?> recordedAtIso,
       Value<double?> latitude,
       Value<double?> longitude,
+      Value<double?> odometerKm,
+      Value<double?> altitudeMeters,
+      Value<double?> speedMetersPerSecond,
+      Value<double?> accuracyMeters,
     });
 typedef $$MediaRecordsTableTableUpdateCompanionBuilder =
     MediaRecordsTableCompanion Function({
@@ -5661,8 +6563,14 @@ typedef $$MediaRecordsTableTableUpdateCompanionBuilder =
       Value<String> mediaType,
       Value<String> filePath,
       Value<DateTime> recordedAt,
+      Value<int?> recordedAtMicros,
+      Value<String?> recordedAtIso,
       Value<double?> latitude,
       Value<double?> longitude,
+      Value<double?> odometerKm,
+      Value<double?> altitudeMeters,
+      Value<double?> speedMetersPerSecond,
+      Value<double?> accuracyMeters,
     });
 
 final class $$MediaRecordsTableTableReferences
@@ -5721,6 +6629,16 @@ class $$MediaRecordsTableTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<double> get latitude => $composableBuilder(
     column: $table.latitude,
     builder: (column) => ColumnFilters(column),
@@ -5728,6 +6646,26 @@ class $$MediaRecordsTableTableFilterComposer
 
   ColumnFilters<double> get longitude => $composableBuilder(
     column: $table.longitude,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get odometerKm => $composableBuilder(
+    column: $table.odometerKm,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get altitudeMeters => $composableBuilder(
+    column: $table.altitudeMeters,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get speedMetersPerSecond => $composableBuilder(
+    column: $table.speedMetersPerSecond,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get accuracyMeters => $composableBuilder(
+    column: $table.accuracyMeters,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5784,6 +6722,16 @@ class $$MediaRecordsTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<double> get latitude => $composableBuilder(
     column: $table.latitude,
     builder: (column) => ColumnOrderings(column),
@@ -5791,6 +6739,26 @@ class $$MediaRecordsTableTableOrderingComposer
 
   ColumnOrderings<double> get longitude => $composableBuilder(
     column: $table.longitude,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get odometerKm => $composableBuilder(
+    column: $table.odometerKm,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get altitudeMeters => $composableBuilder(
+    column: $table.altitudeMeters,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get speedMetersPerSecond => $composableBuilder(
+    column: $table.speedMetersPerSecond,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get accuracyMeters => $composableBuilder(
+    column: $table.accuracyMeters,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -5841,11 +6809,41 @@ class $$MediaRecordsTableTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<int> get recordedAtMicros => $composableBuilder(
+    column: $table.recordedAtMicros,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recordedAtIso => $composableBuilder(
+    column: $table.recordedAtIso,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<double> get latitude =>
       $composableBuilder(column: $table.latitude, builder: (column) => column);
 
   GeneratedColumn<double> get longitude =>
       $composableBuilder(column: $table.longitude, builder: (column) => column);
+
+  GeneratedColumn<double> get odometerKm => $composableBuilder(
+    column: $table.odometerKm,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get altitudeMeters => $composableBuilder(
+    column: $table.altitudeMeters,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get speedMetersPerSecond => $composableBuilder(
+    column: $table.speedMetersPerSecond,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<double> get accuracyMeters => $composableBuilder(
+    column: $table.accuracyMeters,
+    builder: (column) => column,
+  );
 
   $$RunsTableTableAnnotationComposer get runId {
     final $$RunsTableTableAnnotationComposer composer = $composerBuilder(
@@ -5909,16 +6907,28 @@ class $$MediaRecordsTableTableTableManager
                 Value<String> mediaType = const Value.absent(),
                 Value<String> filePath = const Value.absent(),
                 Value<DateTime> recordedAt = const Value.absent(),
+                Value<int?> recordedAtMicros = const Value.absent(),
+                Value<String?> recordedAtIso = const Value.absent(),
                 Value<double?> latitude = const Value.absent(),
                 Value<double?> longitude = const Value.absent(),
+                Value<double?> odometerKm = const Value.absent(),
+                Value<double?> altitudeMeters = const Value.absent(),
+                Value<double?> speedMetersPerSecond = const Value.absent(),
+                Value<double?> accuracyMeters = const Value.absent(),
               }) => MediaRecordsTableCompanion(
                 id: id,
                 runId: runId,
                 mediaType: mediaType,
                 filePath: filePath,
                 recordedAt: recordedAt,
+                recordedAtMicros: recordedAtMicros,
+                recordedAtIso: recordedAtIso,
                 latitude: latitude,
                 longitude: longitude,
+                odometerKm: odometerKm,
+                altitudeMeters: altitudeMeters,
+                speedMetersPerSecond: speedMetersPerSecond,
+                accuracyMeters: accuracyMeters,
               ),
           createCompanionCallback:
               ({
@@ -5927,16 +6937,28 @@ class $$MediaRecordsTableTableTableManager
                 required String mediaType,
                 required String filePath,
                 required DateTime recordedAt,
+                Value<int?> recordedAtMicros = const Value.absent(),
+                Value<String?> recordedAtIso = const Value.absent(),
                 Value<double?> latitude = const Value.absent(),
                 Value<double?> longitude = const Value.absent(),
+                Value<double?> odometerKm = const Value.absent(),
+                Value<double?> altitudeMeters = const Value.absent(),
+                Value<double?> speedMetersPerSecond = const Value.absent(),
+                Value<double?> accuracyMeters = const Value.absent(),
               }) => MediaRecordsTableCompanion.insert(
                 id: id,
                 runId: runId,
                 mediaType: mediaType,
                 filePath: filePath,
                 recordedAt: recordedAt,
+                recordedAtMicros: recordedAtMicros,
+                recordedAtIso: recordedAtIso,
                 latitude: latitude,
                 longitude: longitude,
+                odometerKm: odometerKm,
+                altitudeMeters: altitudeMeters,
+                speedMetersPerSecond: speedMetersPerSecond,
+                accuracyMeters: accuracyMeters,
               ),
           withReferenceMapper: (p0) => p0
               .map(

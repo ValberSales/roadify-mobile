@@ -87,8 +87,13 @@ class SensorSamplingIsolate {
     _send(<Object?>['accelerometer', elapsedMicroseconds, x, y, z]);
   }
 
-  void addGyroscope({required double x, required double y, required double z}) {
-    _send(<Object?>['gyroscope', x, y, z]);
+  void addGyroscope({
+    int? elapsedMicroseconds,
+    required double x,
+    required double y,
+    required double z,
+  }) {
+    _send(<Object?>['gyroscope', elapsedMicroseconds, x, y, z]);
   }
 
   Future<void> stopAndFlush() async {
@@ -189,12 +194,30 @@ class SensorSamplingIsolate {
   }
 
   RecordedSensorSample _sampleFromMessage(Object? message) {
-    if (message is! List || message.length != 7) {
+    if (message is! List || (message.length != 7 && message.length != 8)) {
       throw const FormatException('Invalid sensor sample received.');
     }
     final timestampMicros = message[0];
     if (timestampMicros is! int) {
       throw const FormatException('Invalid timestamp in sensor sample.');
+    }
+    if (message.length == 8) {
+      final gyroMicros = message[7] as int?;
+      return RecordedSensorSample(
+        recordedAt: DateTime.fromMicrosecondsSinceEpoch(
+          timestampMicros,
+          isUtc: true,
+        ),
+        accelerometerX: message[1] as double,
+        accelerometerY: message[2] as double,
+        accelerometerZ: message[3] as double,
+        gyroscopeX: message[4] as double?,
+        gyroscopeY: message[5] as double?,
+        gyroscopeZ: message[6] as double?,
+        gyroscopeRecordedAt: gyroMicros == null
+            ? null
+            : DateTime.fromMicrosecondsSinceEpoch(gyroMicros, isUtc: true),
+      );
     }
     return RecordedSensorSample(
       recordedAt: DateTime.fromMicrosecondsSinceEpoch(
@@ -240,6 +263,7 @@ void _sensorSamplingIsolateMain(List<Object?> args) {
   double? gyroscopeX;
   double? gyroscopeY;
   double? gyroscopeZ;
+  int? gyroscopeTimestampMicros;
 
   void flush() {
     if (samples.isEmpty) return;
@@ -271,14 +295,25 @@ void _sensorSamplingIsolateMain(List<Object?> args) {
             gyroscopeX,
             gyroscopeY,
             gyroscopeZ,
+            gyroscopeTimestampMicros,
           ]);
         case 'gyroscope':
-          if (message.length != 4) {
+          if (message.length == 5) {
+            final elapsedMicros = message[1] as int?;
+            gyroscopeX = message[2] as double;
+            gyroscopeY = message[3] as double;
+            gyroscopeZ = message[4] as double;
+            gyroscopeTimestampMicros = elapsedMicros == null
+                ? null
+                : startedAtUtcMicros + elapsedMicros;
+          } else if (message.length == 4) {
+            gyroscopeX = message[1] as double;
+            gyroscopeY = message[2] as double;
+            gyroscopeZ = message[3] as double;
+            gyroscopeTimestampMicros = null;
+          } else {
             throw const FormatException('Invalid gyroscope event.');
           }
-          gyroscopeX = message[1] as double;
-          gyroscopeY = message[2] as double;
-          gyroscopeZ = message[3] as double;
         case 'stop':
           timer.cancel();
           flush();

@@ -1,14 +1,18 @@
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 import 'package:flutter/material.dart';
 import 'package:roadify_app/core/database/daos/run_dao.dart';
+import 'package:roadify_app/core/database/timestamp_extensions.dart';
 import 'package:roadify_app/core/di/setup_locator.dart';
 import 'package:roadify_app/core/widgets/app_loading_indicator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/theme_extensions.dart';
 import '../../../core/utils/snackbar_helper.dart';
+import '../services/run_details_loader.dart';
 import '../services/run_export_service.dart';
+import '../services/sensor_specs_serializer.dart';
 import '../viewmodel/dados_viewmodel.dart';
+import 'widgets/run_completed_route_map.dart';
 
 enum _SortOption {
   data('sortCreationDate', Icons.calendar_today_outlined),
@@ -85,16 +89,38 @@ class _DadosScreenState extends State<DadosScreen> {
     }
   }
 
+  Future<void> _exportSensorSpecs(RunListItem run, SensorSpecFormat format) async {
+    try {
+      final savedPath = await _viewModel.exportSensorSpecs(run.id, format);
+      if (!mounted || savedPath == null) return;
+      SnackbarHelper.showSuccess(
+        context,
+        message: 'Especificações (${format.extension.toUpperCase()}) de "${run.title}" salvas.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      SnackbarHelper.showError(
+        context,
+        message: AppLocalizations.of(context)
+            .text('exportRunError')
+            .replaceAll('{error}', '$e'),
+      );
+    }
+  }
+
   void _openRunDetailsModal(RunListItem run) {
     final gpsFuture = _viewModel.getRunGpsCoordinates(run.id);
     final vehicleFuture = _viewModel.getRunVehicleLabel(run.vehicleId);
+    final inspectionFuture = _viewModel.getRunInspectionData(run.id);
 
     RunDetailsBottomSheet.show(
       context,
       run: run,
       gpsCoordinatesFuture: gpsFuture,
       vehicleLabelFuture: vehicleFuture,
+      inspectionFuture: inspectionFuture,
       onExport: () => _exportRun(run),
+      onExportSensorSpecs: (format) => _exportSensorSpecs(run, format),
     );
   }
 
@@ -430,14 +456,18 @@ class RunDetailsBottomSheet extends StatelessWidget {
   final RunListItem run;
   final Future<RunGpsCoordinatesSummary> gpsCoordinatesFuture;
   final Future<String?> vehicleLabelFuture;
+  final Future<RunInspectionData>? inspectionFuture;
   final VoidCallback onExport;
+  final Future<void> Function(SensorSpecFormat format)? onExportSensorSpecs;
 
   const RunDetailsBottomSheet({
     super.key,
     required this.run,
     required this.gpsCoordinatesFuture,
     required this.vehicleLabelFuture,
+    this.inspectionFuture,
     required this.onExport,
+    this.onExportSensorSpecs,
   });
 
   static Future<void> show(
@@ -445,7 +475,9 @@ class RunDetailsBottomSheet extends StatelessWidget {
     required RunListItem run,
     required Future<RunGpsCoordinatesSummary> gpsCoordinatesFuture,
     required Future<String?> vehicleLabelFuture,
+    Future<RunInspectionData>? inspectionFuture,
     required VoidCallback onExport,
+    Future<void> Function(SensorSpecFormat format)? onExportSensorSpecs,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -461,10 +493,12 @@ class RunDetailsBottomSheet extends StatelessWidget {
           run: run,
           gpsCoordinatesFuture: gpsCoordinatesFuture,
           vehicleLabelFuture: vehicleLabelFuture,
+          inspectionFuture: inspectionFuture,
           onExport: () {
             Navigator.of(modalContext).pop();
             onExport();
           },
+          onExportSensorSpecs: onExportSensorSpecs,
         );
       },
     );
@@ -473,7 +507,22 @@ class RunDetailsBottomSheet extends StatelessWidget {
   String _formatEndedAt(BuildContext context, DateTime? endedAt) =>
       endedAt == null
       ? AppLocalizations.of(context).text('notFinished')
-      : formatRunDate(endedAt);
+      : formatPreciseLocalDateTime(endedAt, includeMillis: false);
+
+  void _showSensorSpecsPreview(
+    BuildContext context,
+    SensorSpecsSnapshot snapshot,
+    SensorSpecFormat initialFormat,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _SensorSpecsPreviewDialog(
+        snapshot: snapshot,
+        initialFormat: initialFormat,
+        onExport: onExportSensorSpecs,
+      ),
+    );
+  }
 
   Widget _sectionCard(BuildContext context, {required Widget child}) {
     final colors = context.colors;
@@ -746,13 +795,104 @@ class RunDetailsBottomSheet extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (inspectionFuture != null)
+                  FutureBuilder<RunInspectionData>(
+                    future: inspectionFuture,
+                    builder: (context, snapshot) {
+                      final data = snapshot.data;
+                      if (data == null || data.run == null) {
+                        return const SizedBox.shrink();
+                      }
+                      final s = data.summary;
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Divider(height: 12),
+                            _CoordinateRow(
+                              label: AppLocalizations.of(context)
+                                  .text('gyroscopeSamples'),
+                              value: '${s.gyroscopeSampleCount}',
+                            ),
+                            if (s.firstAccelAt != null) ...[
+                              const SizedBox(height: 4),
+                              _CoordinateRow(
+                                label: 'Acelerômetro',
+                                value:
+                                    '${formatPreciseLocalDateTime(s.firstAccelAt!)} → ${formatPreciseLocalTime(s.lastAccelAt ?? s.firstAccelAt!)}',
+                              ),
+                            ],
+                            if (s.firstGyroAt != null) ...[
+                              const SizedBox(height: 4),
+                              _CoordinateRow(
+                                label: 'Giroscópio',
+                                value:
+                                    '${formatPreciseLocalDateTime(s.firstGyroAt!)} → ${formatPreciseLocalTime(s.lastGyroAt ?? s.firstGyroAt!)}',
+                              ),
+                            ],
+                            if (s.firstGpsAt != null) ...[
+                              const SizedBox(height: 4),
+                              _CoordinateRow(
+                                label: 'GPS',
+                                value:
+                                    '${formatPreciseLocalDateTime(s.firstGpsAt!)} → ${formatPreciseLocalTime(s.lastGpsAt ?? s.firstGpsAt!)}',
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
               ],
             ),
           ),
 
           const SizedBox(height: AppDimensions.space12),
 
-          // Seção 4: Mídias (fotos e vídeos)
+          // Mapa Interativo da Rota e Pins de Mídia (Requisito 3)
+          if (inspectionFuture != null) ...[
+            FutureBuilder<RunInspectionData>(
+              future: inspectionFuture,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return _sectionCard(
+                    context,
+                    child: const SizedBox(
+                      height: 120,
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  );
+                }
+                final inspection = snapshot.data;
+                if (inspection == null ||
+                    (inspection.gpsPoints.isEmpty &&
+                        inspection.mediaItems.isEmpty)) {
+                  return const SizedBox.shrink();
+                }
+                return _sectionCard(
+                  context,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle(
+                        context,
+                        Icons.map_outlined,
+                        AppLocalizations.of(context)
+                            .text('completedRouteMapTitle'),
+                      ),
+                      const SizedBox(height: AppDimensions.space12),
+                      RunCompletedRouteMap(inspection: inspection),
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: AppDimensions.space12),
+          ],
+
+          // Seção 4: Mídias (fotos, vídeos e áudios)
           _sectionCard(
             context,
             child: Column(
@@ -773,7 +913,7 @@ class RunDetailsBottomSheet extends StatelessWidget {
                         value: '${run.photoCount}',
                       ),
                     ),
-                    const SizedBox(width: AppDimensions.space12),
+                    const SizedBox(width: AppDimensions.space8),
                     Expanded(
                       child: _DetailMetricTile(
                         key: const ValueKey('run-details-video-count'),
@@ -781,7 +921,15 @@ class RunDetailsBottomSheet extends StatelessWidget {
                         value: '${run.videoCount}',
                       ),
                     ),
-                    const SizedBox(width: AppDimensions.space12),
+                    const SizedBox(width: AppDimensions.space8),
+                    Expanded(
+                      child: _DetailMetricTile(
+                        key: const ValueKey('run-details-audio-count'),
+                        label: AppLocalizations.of(context).text('audios'),
+                        value: '${run.audioCount}',
+                      ),
+                    ),
+                    const SizedBox(width: AppDimensions.space8),
                     Expanded(
                       child: _DetailMetricTile(
                         label: AppLocalizations.of(context).text('total'),
@@ -795,6 +943,100 @@ class RunDetailsBottomSheet extends StatelessWidget {
           ),
 
           const SizedBox(height: AppDimensions.space12),
+
+          // Seção 4B: Especificações dos Sensores e Arquivos (Requisito 4)
+          if (inspectionFuture != null) ...[
+            FutureBuilder<RunInspectionData>(
+              future: inspectionFuture,
+              builder: (context, snapshot) {
+                final specs = snapshot.data?.sensorSpecs;
+                if (specs == null) return const SizedBox.shrink();
+                return _sectionCard(
+                  context,
+                  child: Column(
+                    key: const ValueKey('run-details-sensor-specs-section'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _sectionTitle(
+                        context,
+                        Icons.memory_rounded,
+                        AppLocalizations.of(context).text('sensorSpecsTitle'),
+                      ),
+                      const SizedBox(height: AppDimensions.space8),
+                      for (final s in specs.sensors) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${s.sensorName} • ${s.configuredSetting}',
+                                style: typography.labelMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                '${s.vendor} • ${s.hardwareName} (${s.minFrequency}–${s.maxFrequency} ${s.frequencyUnit}, rec: ${s.recommendedFrequency} ${s.frequencyUnit})',
+                                style: typography.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      const Divider(height: 16),
+                      Text(
+                        'Arquivos disponíveis na coleta: sensor_specs.json, sensor_specs.csv, sensor_specs.txt, acc.txt, gps.txt, config.txt, relatorio_ensaio.html',
+                        style: typography.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final fmt in SensorSpecFormat.values)
+                            ActionChip(
+                              key: ValueKey('view-specs-${fmt.extension}'),
+                              avatar: const Icon(Icons.visibility_outlined, size: 16),
+                              label: Text(
+                                '${AppLocalizations.of(context).text('viewSpecsBtn')} ${fmt.extension.toUpperCase()}',
+                              ),
+                              onPressed: () =>
+                                  _showSensorSpecsPreview(context, specs, fmt),
+                            ),
+                        ],
+                      ),
+                      if (onExportSensorSpecs != null) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final fmt in SensorSpecFormat.values)
+                              OutlinedButton.icon(
+                                key: ValueKey('export-specs-${fmt.extension}'),
+                                onPressed: () => onExportSensorSpecs!(fmt),
+                                icon: const Icon(Icons.file_download_outlined, size: 16),
+                                label: Text(
+                                  '${AppLocalizations.of(context).text('exportSpecsBtn')} ${fmt.extension.toUpperCase()}',
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: AppDimensions.space12),
+          ],
 
           // Seção 5: Status, dispositivo e veículo
           _sectionCard(
@@ -952,6 +1194,100 @@ class _CoordinateRow extends StatelessWidget {
             ),
             textAlign: TextAlign.end,
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SensorSpecsPreviewDialog extends StatefulWidget {
+  final SensorSpecsSnapshot snapshot;
+  final SensorSpecFormat initialFormat;
+  final Future<void> Function(SensorSpecFormat format)? onExport;
+
+  const _SensorSpecsPreviewDialog({
+    required this.snapshot,
+    required this.initialFormat,
+    this.onExport,
+  });
+
+  @override
+  State<_SensorSpecsPreviewDialog> createState() =>
+      _SensorSpecsPreviewDialogState();
+}
+
+class _SensorSpecsPreviewDialogState extends State<_SensorSpecsPreviewDialog> {
+  late SensorSpecFormat _format;
+
+  @override
+  void initState() {
+    super.initState();
+    _format = widget.initialFormat;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.colors;
+    final formatted = SensorSpecsSerializer.formatAs(widget.snapshot, _format);
+
+    return AlertDialog(
+      key: const ValueKey('preview-sensor-specs-dialog'),
+      title: Text(l10n.text('sensorSpecsTitle')),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final fmt in SensorSpecFormat.values)
+                  ChoiceChip(
+                    label: Text(fmt.extension.toUpperCase()),
+                    selected: _format == fmt,
+                    onSelected: (_) => setState(() => _format = fmt),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.45,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(
+                    formatted,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (widget.onExport != null)
+          TextButton.icon(
+            onPressed: () => widget.onExport!(_format),
+            icon: const Icon(Icons.download_rounded, size: 18),
+            label: Text(
+              '${l10n.text('exportSpecsBtn')} ${_format.extension.toUpperCase()}',
+            ),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.text('close')),
         ),
       ],
     );

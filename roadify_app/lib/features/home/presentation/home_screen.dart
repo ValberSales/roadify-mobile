@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/run_dao.dart';
+import '../../../core/device/device_hardware_service.dart';
 import '../../../core/di/setup_locator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -14,7 +15,9 @@ import '../../../core/theme/theme_controller.dart';
 import '../../../core/theme/theme_extensions.dart';
 import '../../../core/utils/snackbar_helper.dart';
 import '../../dados/presentation/dados_screen.dart';
+import '../../dados/services/run_details_loader.dart';
 import '../../dados/services/run_export_service.dart';
+import '../../dados/services/sensor_specs_serializer.dart';
 import '../../dados/viewmodel/dados_viewmodel.dart';
 import '../../veiculos/presentation/vehicle_ui_helper.dart';
 import '../../veiculos/viewmodels/vehicle_viewmodel.dart';
@@ -55,6 +58,7 @@ class HomeScreen extends StatefulWidget {
   final RunDao? runDao;
   final HomeHealthViewModel? healthViewModel;
   final VehicleViewModel? vehicleViewModel;
+  final DeviceHardwareService? hardwareService;
 
   const HomeScreen({
     super.key,
@@ -63,6 +67,7 @@ class HomeScreen extends StatefulWidget {
     this.runDao,
     this.healthViewModel,
     this.vehicleViewModel,
+    this.hardwareService,
   });
 
   @override
@@ -81,6 +86,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   late final HomeHealthViewModel _healthViewModel;
   late final bool _ownsHealthViewModel;
+  late final DeviceHardwareService _hardwareService;
+  DeviceStorageInfo _deviceStorageInfo = const DeviceStorageInfo(
+    totalBytes: 128 * 1024 * 1024 * 1024,
+    availableBytes: 42 * 1024 * 1024 * 1024,
+    usedBytes: 86 * 1024 * 1024 * 1024,
+    isFromHardware: false,
+  );
   Vehicle? _selectedVehicleOverride;
   Stream<List<Vehicle>>? _activeVehiclesStream;
   Stream<List<Run>>? _runsStream;
@@ -97,6 +109,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _ownsHealthViewModel = widget.healthViewModel == null;
     _healthViewModel =
         widget.healthViewModel ?? HomeHealthViewModel(autoStart: !isWidgetTest);
+    _hardwareService = widget.hardwareService ??
+        (getIt.isRegistered<DeviceHardwareService>()
+            ? getIt<DeviceHardwareService>()
+            : DeviceHardwareService());
+    unawaited(_loadDeviceStorageInfo());
     _initStreams();
 
     _demoRuns = [
@@ -211,6 +228,14 @@ class _HomeScreenState extends State<HomeScreen> {
   void _initStreams() {
     _activeVehiclesStream = _vehicleViewModel?.activeVehiclesStream;
     _runsStream = _dao?.watchAllRuns();
+  }
+
+  Future<void> _loadDeviceStorageInfo() async {
+    try {
+      final info = await _hardwareService.getStorageInfo();
+      if (!mounted) return;
+      setState(() => _deviceStorageInfo = info);
+    } catch (_) {}
   }
 
   @override
@@ -787,72 +812,139 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _exportSensorSpecsFromHome(
+    RunListItem run,
+    SensorSpecFormat format,
+  ) async {
+    if (run.id <= 0) return;
+    final dao = _dao;
+    final exportService = getIt.isRegistered<RunExportService>()
+        ? getIt<RunExportService>()
+        : (dao != null ? RunExportService(dao.attachedDatabase) : null);
+    if (exportService == null) return;
+
+    try {
+      final savedPath = await exportService.exportSensorSpecsFile(
+        run.id,
+        format: format,
+      );
+      if (!mounted || savedPath == null) return;
+      SnackbarHelper.showSuccess(
+        context,
+        message:
+            'Especificações (${format.extension.toUpperCase()}) de "${run.title}" salvas.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      SnackbarHelper.showError(
+        context,
+        message: AppLocalizations.of(context)
+            .text('exportRunError')
+            .replaceAll('{error}', '$e'),
+      );
+    }
+  }
+
+  Future<RunInspectionData> _fetchRunInspection(_HomeRunItem item) async {
+    final dao = _dao;
+    final runId = item.id;
+    if (runId != null && runId > 0 && dao != null) {
+      return RunDetailsLoader.load(dao.attachedDatabase, runId);
+    }
+    final coords = item.demoCoordinates;
+    if (coords == null || !coords.hasCoordinates) {
+      return RunInspectionData.empty;
+    }
+    final startedAt = item.runDetails.createdAt;
+    final endedAt = item.runDetails.endedAt ?? startedAt;
+    return RunInspectionData(
+      run: null,
+      gpsPoints: [
+        GpsPoint(
+          id: 1,
+          runId: item.runDetails.id,
+          recordedAt: startedAt,
+          latitude: coords.startLatitude!,
+          longitude: coords.startLongitude!,
+        ),
+        if (coords.endLatitude != null && coords.endLongitude != null)
+          GpsPoint(
+            id: 2,
+            runId: item.runDetails.id,
+            recordedAt: endedAt,
+            latitude: coords.endLatitude!,
+            longitude: coords.endLongitude!,
+          ),
+      ],
+      mediaItems: const [],
+      summary: RunTelemetryDateSummary(
+        firstGpsAt: startedAt,
+        lastGpsAt: endedAt,
+      ),
+      sensorSpecs: null,
+    );
+  }
+
   void _openRunDetailsModal(_HomeRunItem item) {
     unawaited(HapticFeedback.selectionClick());
     final gpsFuture = _fetchRunGpsCoordinates(item);
     final vehicleFuture = _fetchRunVehicleLabel(item);
+    final inspectionFuture = _fetchRunInspection(item);
 
     RunDetailsBottomSheet.show(
       context,
       run: item.runDetails,
       gpsCoordinatesFuture: gpsFuture,
       vehicleLabelFuture: vehicleFuture,
+      inspectionFuture: inspectionFuture,
       onExport: () => _exportRunFromHome(item.runDetails),
+      onExportSensorSpecs: item.runDetails.id > 0
+          ? (format) => _exportSensorSpecsFromHome(item.runDetails, format)
+          : null,
     );
   }
 
   Widget _buildStorageCard(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final dao = _dao;
+    final storage = _deviceStorageInfo;
+    final usedLabel = l10n
+        .text('deviceStorageUsageLabel')
+        .replaceAll('{used}', storage.formattedUsed)
+        .replaceAll('{total}', storage.formattedTotal);
+    final availableLabel = l10n
+        .text('deviceStorageAvailableLabel')
+        .replaceAll('{available}', storage.formattedAvailable);
+    final progress = storage.usedFraction.clamp(0.02, 1.0);
+
     if (dao == null) {
       return _buildStorageCardContent(
         context,
-        usedLabel: l10n.text('storageUsedMb').replaceAll('{mb}', '143,3'),
+        usedLabel: usedLabel,
         runsCountLabel: l10n
             .text('storedMultipleRuns')
-            .replaceAll('{count}', '4'),
-        progressValue: 0.18,
+            .replaceAll('{count}', '0'),
+        availableLabel: availableLabel,
+        progressValue: progress,
       );
     }
 
     return StreamBuilder<List<Run>>(
       stream: _runsStream ?? dao.watchAllRuns(),
       builder: (context, snapshot) {
-        final dbRuns = snapshot.data;
-        if (dbRuns == null || dbRuns.isEmpty) {
-          return _buildStorageCardContent(
-            context,
-            usedLabel: l10n.text('storageUsedMb').replaceAll('{mb}', '143,3'),
-            runsCountLabel: l10n
-                .text('storedMultipleRuns')
-                .replaceAll('{count}', '4'),
-            progressValue: 0.18,
-          );
-        }
-
-        double totalBytes = 0;
-        for (final r in dbRuns) {
-          totalBytes +=
-              (r.accelerometerSampleCount * 64) +
-              (r.gpsPointCount * 80) +
-              (r.mediaCount * 512 * 1024);
-        }
-        final totalMb = totalBytes / (1024 * 1024);
-        final formattedMb = totalMb.toStringAsFixed(1).replaceAll('.', ',');
+        final dbRuns = snapshot.data ?? const <Run>[];
         final count = dbRuns.length;
         final runsLabel = count == 1
             ? l10n.text('storedSingleRun')
             : l10n
                   .text('storedMultipleRuns')
                   .replaceAll('{count}', '$count');
-        final progress = (totalMb / 1024.0).clamp(0.02, 1.0);
 
         return _buildStorageCardContent(
           context,
-          usedLabel: l10n
-              .text('storageUsedMb')
-              .replaceAll('{mb}', formattedMb),
+          usedLabel: usedLabel,
           runsCountLabel: runsLabel,
+          availableLabel: availableLabel,
           progressValue: progress,
         );
       },
@@ -863,6 +955,7 @@ class _HomeScreenState extends State<HomeScreen> {
     BuildContext context, {
     required String usedLabel,
     required String runsCountLabel,
+    required String availableLabel,
     required double progressValue,
   }) {
     final colors = context.colors;
@@ -923,7 +1016,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: AppDimensions.space8),
               Flexible(
                 child: Text(
-                  AppLocalizations.of(context).text('availableStorage'),
+                  availableLabel,
                   style: typography.bodySmall,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.end,

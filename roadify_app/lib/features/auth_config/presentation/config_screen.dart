@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/device/device_hardware_service.dart';
 import '../../../core/l10n/locale_controller.dart';
 import '../../../core/theme/app_dimensions.dart';
 import '../../../core/theme/theme_controller.dart';
@@ -83,7 +84,20 @@ class _ConfigScreenState extends State<ConfigScreen> {
   }
 
   Future<void> _selectAccelerometerRate() async {
-    const options = [50, 100, 200, 500];
+    final catalog = getIt.isRegistered<DeviceHardwareService>()
+        ? await getIt<DeviceHardwareService>().getSensorsCatalog()
+        : DeviceSensorsCatalog.fallback();
+    if (!mounted) return;
+    final accelSpec = catalog.specFor(SensorColeta.acelerometro);
+    final options = [50, 100, 200, 500]
+        .where(
+          (hz) =>
+              hz >= accelSpec.minFrequencyHz && hz <= accelSpec.maxFrequencyHz,
+        )
+        .toList();
+    if (options.isEmpty) {
+      options.add(accelSpec.recommendedFrequencyHz);
+    }
     final chosen = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -108,7 +122,7 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 ListTile(
                   leading: const Icon(Icons.speed_rounded),
                   title: Text(
-                    hz == 200
+                    hz == accelSpec.recommendedFrequencyHz
                         ? '$hz Hz (${AppLocalizations.of(context).text('recommended')})'
                         : '$hz Hz',
                   ),

@@ -20,6 +20,7 @@ class ParametersSectionWidget extends StatefulWidget {
   final OptionalSensorSettings optionalSensorSettings;
   final ValueChanged<OptionalSensorSettings> onOptionalSettingsChanged;
   final VoidCallback? onConfigurationChanged;
+  final DeviceSensorsCatalog? hardwareCatalog;
 
   const ParametersSectionWidget({
     super.key,
@@ -33,6 +34,7 @@ class ParametersSectionWidget extends StatefulWidget {
     required this.onOptionalSettingsChanged,
     this.onConfigurationChanged,
     this.erroSelecaoSensores,
+    this.hardwareCatalog,
   });
 
   @override
@@ -42,6 +44,17 @@ class ParametersSectionWidget extends StatefulWidget {
 
 class _ParametersSectionWidgetState extends State<ParametersSectionWidget> {
   late final TextEditingController _accelerometerFrequencyController;
+
+  int get _accelMinHz =>
+      widget.hardwareCatalog?.specFor(SensorColeta.acelerometro).minFrequencyHz ??
+      50;
+  int get _accelMaxHz =>
+      widget.hardwareCatalog?.specFor(SensorColeta.acelerometro).maxFrequencyHz ??
+      500;
+  int get _gpsMinHz =>
+      widget.hardwareCatalog?.specFor(SensorColeta.gps).minFrequencyHz ?? 1;
+  int get _gpsMaxHz =>
+      widget.hardwareCatalog?.specFor(SensorColeta.gps).maxFrequencyHz ?? 10;
 
   @override
   void initState() {
@@ -69,8 +82,12 @@ class _ParametersSectionWidgetState extends State<ParametersSectionWidget> {
     }
     final rate = int.tryParse(value.trim());
     if (rate == null) return l10n.text('customFrequencyError');
-    if (rate < 50 || rate > 500) {
-      return l10n.text('frequencyRange');
+    if (rate < _accelMinHz || rate > _accelMaxHz) {
+      return l10n
+          .text('frequencyRangeDynamic')
+          .replaceAll('{min}', '$_accelMinHz')
+          .replaceAll('{max}', '$_accelMaxHz')
+          .replaceAll('{unit}', 'Hz');
     }
     return null;
   }
@@ -82,7 +99,13 @@ class _ParametersSectionWidgetState extends State<ParametersSectionWidget> {
     }
     final rate = int.tryParse(value.trim());
     if (rate == null) return l10n.text('customFrequencyError');
-    if (rate < 1 || rate > 10) return l10n.text('gpsFrequencyRangeError');
+    if (rate < _gpsMinHz || rate > _gpsMaxHz) {
+      return l10n
+          .text('frequencyRangeDynamic')
+          .replaceAll('{min}', '$_gpsMinHz')
+          .replaceAll('{max}', '$_gpsMaxHz')
+          .replaceAll('{unit}', 'Hz');
+    }
     return null;
   }
 
@@ -107,11 +130,19 @@ class _ParametersSectionWidgetState extends State<ParametersSectionWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final accelSpec = widget.hardwareCatalog?.specFor(SensorColeta.acelerometro);
+    final gpsSpec = widget.hardwareCatalog?.specFor(SensorColeta.gps);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         RequiredSensorsSection(
           accelerometerRate: widget.taxaAquisicaoHz,
+          accelerometerMinHz: _accelMinHz,
+          accelerometerMaxHz: _accelMaxHz,
+          accelerometerAvailable: accelSpec?.isAvailable ?? true,
+          gpsMinHz: _gpsMinHz,
+          gpsMaxHz: _gpsMaxHz,
+          gpsAvailable: gpsSpec?.isAvailable ?? true,
           onAccelerometerRateChanged: (rate) {
             widget.onTaxaAquisicaoChanged(rate);
             widget.onConfigurationChanged?.call();
@@ -130,6 +161,7 @@ class _ParametersSectionWidgetState extends State<ParametersSectionWidget> {
           selectedSensors: widget.sensoresSelecionados,
           onSensorChanged: widget.onSensorChanged,
           settings: widget.optionalSensorSettings,
+          hardwareCatalog: widget.hardwareCatalog,
           onSettingsChanged: (settings) {
             widget.onOptionalSettingsChanged(settings);
             widget.onConfigurationChanged?.call();

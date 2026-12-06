@@ -2,6 +2,7 @@ import 'package:get_it/get_it.dart';
 import 'package:roadify_app/core/database/app_database.dart';
 import 'package:roadify_app/core/database/daos/run_dao.dart';
 import 'package:roadify_app/core/database/daos/vehicle_dao.dart';
+import 'package:roadify_app/core/device/device_hardware_service.dart';
 import 'package:roadify_app/core/l10n/locale_controller.dart';
 import 'package:roadify_app/core/session/session_lifecycle_orchestrator.dart';
 import 'package:roadify_app/core/theme/theme_controller.dart';
@@ -60,6 +61,12 @@ void setupLocators({AppDatabase? database}) {
   if (!getIt.isRegistered<CollectionPreferences>()) {
     getIt.registerLazySingleton<CollectionPreferences>(
       () => CollectionPreferences(),
+    );
+  }
+
+  if (!getIt.isRegistered<DeviceHardwareService>()) {
+    getIt.registerLazySingleton<DeviceHardwareService>(
+      () => DeviceHardwareService(),
     );
   }
 }

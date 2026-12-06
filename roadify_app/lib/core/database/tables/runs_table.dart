@@ -36,6 +36,7 @@ class RunsTable extends Table {
   DateTimeColumn get endedAt => dateTime().nullable()();
   IntColumn get durationSeconds => integer().withDefault(const Constant(0))();
   TextColumn get configurationJson => text().nullable()();
+  TextColumn get sensorSpecsJson => text().nullable()();
   TextColumn get deviceManufacturer => text().nullable()();
   TextColumn get deviceModel => text().nullable()();
   IntColumn get initialBatteryPercent => integer().nullable()();

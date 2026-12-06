@@ -8,17 +8,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../../core/database/app_database.dart';
+import '../../core/device/device_hardware_service.dart';
 import '../../core/di/setup_locator.dart';
 import '../../core/theme/app_dimensions.dart';
 import '../../core/theme/theme_extensions.dart';
 import '../coleta/viewmodels/coleta_viewmodel.dart';
+import '../dados/services/sensor_specs_serializer.dart';
 import 'services/recording_repository.dart';
 import 'services/sensor_sampling_isolate.dart';
 import 'services/sensor_trace_buffer.dart';
@@ -107,6 +109,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   int? _memoryUsageBytes;
   int? _batteryPercent;
   int? _initialBatteryPercent;
+  DateTime? _startedAt;
+  String? _deviceManufacturer;
+  String? _deviceModel;
   CameraController? _cameraController;
   AudioRecorder? _audioRecorder;
   bool _isRecordingVideo = false;
@@ -172,6 +177,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       }
 
       final startedAt = DateTime.now();
+      _startedAt = startedAt;
+      _deviceManufacturer = manufacturer;
+      _deviceModel = model;
       _runId = await _repository.startRun(
         configuration: widget.configuracao,
         startedAt: startedAt,
@@ -330,7 +338,12 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
           .listen(
             (event) {
               try {
-                sampler.addGyroscope(x: event.x, y: event.y, z: event.z);
+                sampler.addGyroscope(
+                  elapsedMicroseconds: _sensorClock.elapsedMicroseconds,
+                  x: event.x,
+                  y: event.y,
+                  z: event.z,
+                );
               } catch (error) {
                 _handleStreamFailure(
                   'Falha ao encaminhar leitura do giroscópio: $error',
@@ -819,6 +832,8 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       ),
     );
     final position = _lastPosition;
+    final odometerKm =
+        widget.configuracao.odometroInicial + _distanceMeters / 1000;
     final mediaId = await _repository.saveMedia(
       runId: _runId!,
       mediaType: type,
@@ -826,6 +841,10 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       recordedAt: timestamp,
       latitude: position?.latitude,
       longitude: position?.longitude,
+      odometerKm: odometerKm,
+      altitudeMeters: position?.altitude,
+      speedMetersPerSecond: position?.speed,
+      accuracyMeters: position?.accuracy,
     );
     if (path.normalize(file.path) != path.normalize(savedFile.path)) {
       await File(file.path).delete();
@@ -1508,18 +1527,55 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       await _flushPendingSamples(propagate: true);
+      final endedAt = DateTime.now();
+      final hardwareService = getIt.isRegistered<DeviceHardwareService>()
+          ? getIt<DeviceHardwareService>()
+          : DeviceHardwareService();
+      final catalog = await hardwareService.getSensorsCatalog();
+      final snapshot = SensorSpecsSerializer.buildSnapshot(
+        runId: _runId!,
+        title: widget.configuracao.nomeColeta?.trim().isNotEmpty == true
+            ? widget.configuracao.nomeColeta!.trim()
+            : 'Coleta #$_runId',
+        config: widget.configuracao,
+        catalog: catalog,
+        startedAt: _startedAt ?? endedAt.subtract(_elapsed),
+        endedAt: endedAt,
+        accelSamples: _sensorSampleCount,
+        gpsPoints: _gpsPointCount,
+        mediaCount: _mediaCount,
+        gyroSamples: widget.configuracao.sensoresSelecionados.contains(
+          SensorColeta.giroscopio,
+        )
+            ? _sensorSampleCount
+            : 0,
+        manufacturer: _deviceManufacturer,
+        model: _deviceModel,
+      );
+      final sensorSpecsJson = SensorSpecsSerializer.toJsonString(snapshot);
+
       await _repository.finishRun(
         runId: _runId!,
-        endedAt: DateTime.now(),
+        endedAt: endedAt,
         duration: _elapsed,
         distanceKm: _distanceMeters / 1000,
         sensorSampleCount: _sensorSampleCount,
         gpsPointCount: _gpsPointCount,
         mediaCount: _mediaCount,
+        sensorSpecsJson: sensorSpecsJson,
         vehicleId: widget.configuracao.vehicleId,
         finalOdometer:
             widget.configuracao.odometroInicial + _distanceMeters / 1000,
       );
+      if (widget.captureDeviceSensors) {
+        try {
+          final runDir = await _mediaDirectory();
+          await SensorSpecsSerializer.persistRunSensorSpecFiles(
+            runDir: runDir,
+            snapshot: snapshot,
+          );
+        } catch (_) {}
+      }
       _isFinalized = true;
       if (widget.captureDeviceSensors) await WakelockPlus.disable();
       await _releaseCameraController();

@@ -1,14 +1,14 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:roadify_app/core/maps/osm_tile_layer.dart';
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 
-/// Mapa Google exibido durante a gravação, mostrando em tempo real a posição
-/// do usuário (marcador + círculo de precisão) e o trajeto já percorrido.
+/// Mapa OpenStreetMap exibido durante a gravação, mostrando em tempo real a
+/// posição do usuário (marcador + círculo de precisão) e o trajeto já percorrido.
 ///
 /// Recebe as posições via [position], que deve ser alimentado pelo mesmo
 /// stream de GPS usado na coleta, evitando uma segunda assinatura de GPS.
@@ -23,14 +23,15 @@ class RecordingLiveMap extends StatefulWidget {
 }
 
 class _RecordingLiveMapState extends State<RecordingLiveMap> {
-  static const double _followZoom = 18;
+  static const double _followZoom = 17.5;
   static const int _maxTrailPoints = 3000;
   static const double _minTrailStepMeters = 2;
 
-  final Completer<GoogleMapController> _controller = Completer();
+  final MapController _mapController = MapController();
   final List<LatLng> _trail = [];
   Position? _current;
   bool _follow = true;
+  bool _mapReady = false;
 
   @override
   void initState() {
@@ -52,9 +53,7 @@ class _RecordingLiveMapState extends State<RecordingLiveMap> {
   @override
   void dispose() {
     widget.position.removeListener(_onPositionChanged);
-    if (_controller.isCompleted) {
-      unawaited(_controller.future.then((c) => c.dispose()));
-    }
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -77,31 +76,18 @@ class _RecordingLiveMapState extends State<RecordingLiveMap> {
       if (_trail.length > _maxTrailPoints) _trail.removeAt(0);
     }
     setState(() => _current = position);
-    if (_follow) unawaited(_moveCameraTo(position));
+    if (_follow) _moveCameraTo(position);
   }
 
-  Future<void> _moveCameraTo(Position position) async {
-    if (!_controller.isCompleted) return;
-    final controller = await _controller.future;
-    if (!mounted) return;
-    await controller.animateCamera(
-      CameraUpdate.newCameraPosition(
-        CameraPosition(
-          target: _toLatLng(position),
-          zoom: _followZoom,
-          // Gira o mapa conforme o sentido de deslocamento, quando válido.
-          bearing: position.heading.isFinite && position.speed > 1
-              ? position.heading
-              : 0,
-        ),
-      ),
-    );
+  void _moveCameraTo(Position position) {
+    if (!_mapReady || !mounted) return;
+    _mapController.move(_toLatLng(position), _followZoom);
   }
 
   void _recenter() {
     setState(() => _follow = true);
     final position = _current;
-    if (position != null) unawaited(_moveCameraTo(position));
+    if (position != null) _moveCameraTo(position);
   }
 
   @override
@@ -122,72 +108,105 @@ class _RecordingLiveMapState extends State<RecordingLiveMap> {
       ),
       child: Stack(
         children: [
-          // Toque do usuário no mapa pausa o "seguir" (movimentos
-          // programáticos da câmera não geram eventos de ponteiro).
-          Listener(
-            onPointerDown: (_) {
-              if (_follow) setState(() => _follow = false);
-            },
-            child: GoogleMap(
-            initialCameraPosition: CameraPosition(
-              // Centro aproximado do Brasil até o primeiro fix de GPS.
-              target: target ?? const LatLng(-14.235, -51.925),
-              zoom: target == null ? 3 : _followZoom,
-            ),
-            onMapCreated: (controller) {
-              if (!_controller.isCompleted) _controller.complete(controller);
-              final current = _current;
-              if (current != null) unawaited(_moveCameraTo(current));
-            },
-            markers: {
-              if (target != null)
-                Marker(
-                  markerId: const MarkerId('current-position'),
-                  position: target,
-                  anchor: const Offset(0.5, 0.5),
-                  flat: true,
-                  rotation: position!.heading.isFinite ? position.heading : 0,
-                  icon: BitmapDescriptor.defaultMarkerWithHue(
-                    BitmapDescriptor.hueAzure,
+          RawGestureDetector(
+            gestures: <Type, GestureRecognizerFactory>{
+              EagerGestureRecognizer:
+                  GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(
+                    EagerGestureRecognizer.new,
+                    (instance) {},
                   ),
-                ),
             },
-            circles: {
-              if (target != null)
-                Circle(
-                  circleId: const CircleId('accuracy'),
-                  center: target,
-                  radius: position!.accuracy.isFinite ? position.accuracy : 0,
-                  fillColor: colors.primary.withValues(alpha: 0.15),
-                  strokeColor: colors.primary.withValues(alpha: 0.4),
-                  strokeWidth: 1,
+            child: Listener(
+              onPointerDown: (_) {
+                if (_follow) setState(() => _follow = false);
+              },
+              child: FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: target ?? const LatLng(-14.235, -51.925),
+                  initialZoom: target == null ? 3 : _followZoom,
+                  maxZoom: 19,
+                  minZoom: 2,
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+                  ),
+                  onMapReady: () {
+                    _mapReady = true;
+                    final current = _current;
+                    if (current != null && _follow) {
+                      _moveCameraTo(current);
+                    }
+                  },
                 ),
-            },
-            polylines: {
-              if (_trail.length > 1)
-                Polyline(
-                  polylineId: const PolylineId('trail'),
-                  points: List<LatLng>.unmodifiable(_trail),
-                  color: colors.primary,
-                  width: 5,
-                  jointType: JointType.round,
-                  startCap: Cap.roundCap,
-                  endCap: Cap.roundCap,
-                ),
-            },
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            mapToolbarEnabled: false,
-            compassEnabled: true,
-            rotateGesturesEnabled: true,
-            tiltGesturesEnabled: false,
-            // O mapa fica dentro de um SingleChildScrollView: sem isso os
-            // gestos de arrastar/zoom seriam consumidos pelo scroll da tela.
-            gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
-              Factory<OneSequenceGestureRecognizer>(
-                EagerGestureRecognizer.new,
+                children: [
+                  buildOsmTileLayer(),
+                  if (_trail.length > 1)
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: List<LatLng>.unmodifiable(_trail),
+                          color: colors.primary,
+                          strokeWidth: 5,
+                          strokeCap: StrokeCap.round,
+                          strokeJoin: StrokeJoin.round,
+                        ),
+                      ],
+                    ),
+                  if (target != null &&
+                      position != null &&
+                      position.accuracy.isFinite &&
+                      position.accuracy > 0)
+                    CircleLayer(
+                      circles: [
+                        CircleMarker(
+                          point: target,
+                          radius: position.accuracy,
+                          useRadiusInMeter: true,
+                          color: colors.primary.withValues(alpha: 0.15),
+                          borderColor: colors.primary.withValues(alpha: 0.45),
+                          borderStrokeWidth: 1.5,
+                        ),
+                      ],
+                    ),
+                  if (target != null)
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: target,
+                          width: 36,
+                          height: 36,
+                          child: Transform.rotate(
+                            angle: position != null && position.heading.isFinite
+                                ? position.heading * (3.1415926535 / 180)
+                                : 0,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: colors.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.25),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.navigation_rounded,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  buildOsmAttribution(),
+                ],
               ),
-            },
             ),
           ),
           if (position == null)

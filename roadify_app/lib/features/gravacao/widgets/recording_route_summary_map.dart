@@ -1,11 +1,12 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:roadify_app/core/maps/osm_tile_layer.dart';
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 
-/// Mapa Google com o percurso completo realizado durante a gravação.
+/// Mapa OpenStreetMap com o percurso completo realizado durante a gravação.
 ///
 /// Exibe a polilinha do trajeto, o marcador de início (verde) e o de fim
 /// (vermelho), com a câmera enquadrando todo o percurso. É um mapa estático
@@ -26,11 +27,11 @@ class RecordingRouteSummaryMap extends StatefulWidget {
 }
 
 class _RecordingRouteSummaryMapState extends State<RecordingRouteSummaryMap> {
-  GoogleMapController? _controller;
+  final MapController _mapController = MapController();
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -45,37 +46,21 @@ class _RecordingRouteSummaryMapState extends State<RecordingRouteSummaryMap> {
       minLng = math.min(minLng, p.longitude);
       maxLng = math.max(maxLng, p.longitude);
     }
-    return LatLngBounds(
-      southwest: LatLng(minLat, minLng),
-      northeast: LatLng(maxLat, maxLng),
-    );
+    return LatLngBounds(LatLng(minLat, minLng), LatLng(maxLat, maxLng));
   }
 
-  Future<void> _fitRoute() async {
-    final controller = _controller;
-    if (controller == null || widget.route.length < 2) return;
+  void _fitRoute() {
+    if (widget.route.length < 2 || !mounted) return;
     final bounds = _boundsOf(widget.route);
-    // Percurso (quase) pontual: newLatLngBounds falharia com área nula.
     final degenerate =
-        (bounds.northeast.latitude - bounds.southwest.latitude).abs() < 1e-5 &&
-        (bounds.northeast.longitude - bounds.southwest.longitude).abs() < 1e-5;
-    try {
-      if (degenerate) {
-        await controller.moveCamera(
-          CameraUpdate.newLatLngZoom(widget.route.first, 17),
-        );
-      } else {
-        await controller.moveCamera(CameraUpdate.newLatLngBounds(bounds, 40));
-      }
-    } catch (_) {
-      // O mapa pode ainda não ter dimensões; tenta de novo após o layout.
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      if (!mounted) return;
-      try {
-        await _controller?.moveCamera(
-          CameraUpdate.newLatLngBounds(bounds, 40),
-        );
-      } catch (_) {}
+        (bounds.northEast.latitude - bounds.southWest.latitude).abs() < 1e-5 &&
+        (bounds.northEast.longitude - bounds.southWest.longitude).abs() < 1e-5;
+    if (degenerate) {
+      _mapController.move(widget.route.first, 17);
+    } else {
+      _mapController.fitCamera(
+        CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(36)),
+      );
     }
   }
 
@@ -114,52 +99,89 @@ class _RecordingRouteSummaryMapState extends State<RecordingRouteSummaryMap> {
       height: widget.height,
       clipBehavior: Clip.antiAlias,
       decoration: decoration,
-      child: GoogleMap(
-        initialCameraPosition: CameraPosition(target: start, zoom: 16),
-        onMapCreated: (controller) {
-          _controller = controller;
-          unawaited(_fitRoute());
-        },
-        markers: {
-          Marker(
-            markerId: const MarkerId('route-start'),
-            position: start,
-            infoWindow: InfoWindow(title: l10n.text('routeStart')),
-            icon: BitmapDescriptor.defaultMarkerWithHue(
-              BitmapDescriptor.hueGreen,
-            ),
+      child: FlutterMap(
+        mapController: _mapController,
+        options: MapOptions(
+          initialCenter: start,
+          initialZoom: 16,
+          maxZoom: 19,
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.none,
           ),
+          onMapReady: _fitRoute,
+        ),
+        children: [
+          buildOsmTileLayer(),
           if (route.length > 1)
-            Marker(
-              markerId: const MarkerId('route-end'),
-              position: end,
-              infoWindow: InfoWindow(title: l10n.text('routeEnd')),
-              icon: BitmapDescriptor.defaultMarkerWithHue(
-                BitmapDescriptor.hueRed,
+            PolylineLayer(
+              polylines: [
+                Polyline(
+                  points: route,
+                  color: colors.primary,
+                  strokeWidth: 5,
+                  strokeCap: StrokeCap.round,
+                  strokeJoin: StrokeJoin.round,
+                ),
+              ],
+            ),
+          MarkerLayer(
+            markers: [
+              Marker(
+                point: start,
+                width: 34,
+                height: 34,
+                child: Tooltip(
+                  message: l10n.text('routeStart'),
+                  child: const _RouteEndpointPin(
+                    color: Color(0xFF10B981),
+                    icon: Icons.play_arrow_rounded,
+                  ),
+                ),
               ),
-            ),
-        },
-        polylines: {
-          if (route.length > 1)
-            Polyline(
-              polylineId: const PolylineId('route'),
-              points: route,
-              color: colors.primary,
-              width: 5,
-              jointType: JointType.round,
-              startCap: Cap.roundCap,
-              endCap: Cap.roundCap,
-            ),
-        },
-        myLocationButtonEnabled: false,
-        zoomControlsEnabled: false,
-        mapToolbarEnabled: false,
-        compassEnabled: false,
-        scrollGesturesEnabled: false,
-        zoomGesturesEnabled: false,
-        rotateGesturesEnabled: false,
-        tiltGesturesEnabled: false,
+              if (route.length > 1)
+                Marker(
+                  point: end,
+                  width: 34,
+                  height: 34,
+                  child: Tooltip(
+                    message: l10n.text('routeEnd'),
+                    child: const _RouteEndpointPin(
+                      color: Color(0xFFEF4444),
+                      icon: Icons.flag_rounded,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          buildOsmAttribution(),
+        ],
       ),
+    );
+  }
+}
+
+class _RouteEndpointPin extends StatelessWidget {
+  final Color color;
+  final IconData icon;
+
+  const _RouteEndpointPin({required this.color, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.28),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Icon(icon, size: 17, color: Colors.white),
     );
   }
 }

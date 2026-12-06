@@ -59,6 +59,57 @@ class DatabaseMigrationHelper {
           )
         ''');
         break;
+      case 4:
+        await m.addColumn(db.runsTable, db.runsTable.sensorSpecsJson);
+        await m.addColumn(
+          db.sensorReadingsTable,
+          db.sensorReadingsTable.recordedAtMicros,
+        );
+        await m.addColumn(
+          db.sensorReadingsTable,
+          db.sensorReadingsTable.recordedAtIso,
+        );
+        await m.addColumn(
+          db.sensorReadingsTable,
+          db.sensorReadingsTable.gyroscopeRecordedAtMicros,
+        );
+        await m.addColumn(
+          db.sensorReadingsTable,
+          db.sensorReadingsTable.gyroscopeRecordedAtIso,
+        );
+        await m.addColumn(
+          db.gpsPointsTable,
+          db.gpsPointsTable.recordedAtMicros,
+        );
+        await m.addColumn(
+          db.gpsPointsTable,
+          db.gpsPointsTable.recordedAtIso,
+        );
+        await m.addColumn(
+          db.mediaRecordsTable,
+          db.mediaRecordsTable.recordedAtMicros,
+        );
+        await m.addColumn(
+          db.mediaRecordsTable,
+          db.mediaRecordsTable.recordedAtIso,
+        );
+        await m.addColumn(
+          db.mediaRecordsTable,
+          db.mediaRecordsTable.odometerKm,
+        );
+        await m.addColumn(
+          db.mediaRecordsTable,
+          db.mediaRecordsTable.altitudeMeters,
+        );
+        await m.addColumn(
+          db.mediaRecordsTable,
+          db.mediaRecordsTable.speedMetersPerSecond,
+        );
+        await m.addColumn(
+          db.mediaRecordsTable,
+          db.mediaRecordsTable.accuracyMeters,
+        );
+        break;
       default:
         break;
     }

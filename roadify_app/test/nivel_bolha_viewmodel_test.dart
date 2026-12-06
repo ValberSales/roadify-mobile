@@ -248,26 +248,27 @@ void main() {
     );
 
     testWidgets(
-      'SensoresScreen exibe osciloscópios a 60 FPS na aba Sinais ao Vivo (Sprint 4)',
+      'SensoresScreen lista todos os sensores, exibe detalhes em modal e sinais ao vivo na aba Sensores',
       (tester) async {
+        SharedPreferences.setMockInitialValues({});
         final vm = NivelBolhaViewModel(autoStart: false);
         addTearDown(vm.dispose);
+        SharedPreferences.setMockInitialValues({});
 
         await tester.pumpWidget(
           MaterialApp(home: SensoresScreen(viewModel: vm)),
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Sinais ao Vivo'));
+        await tester.tap(find.text('Sensores'));
         await tester.pumpAndSettle();
 
-        // Verifica os cards de osciloscópio do Acelerômetro e Giroscópio
         expect(
-          find.byKey(const ValueKey('live-chart-accelerometer')),
+          find.byKey(const ValueKey('sensor-catalog-card-acelerometro')),
           findsOneWidget,
         );
         expect(
-          find.byKey(const ValueKey('live-chart-gyroscope')),
+          find.byKey(const ValueKey('live-chart-accelerometer')),
           findsOneWidget,
         );
         expect(
@@ -278,8 +279,46 @@ void main() {
           find.byKey(const ValueKey('live-card-tare')),
           findsNothing,
         );
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('sensor-catalog-card-gps')),
+          250,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(
+          find.byKey(const ValueKey('sensor-catalog-card-gps')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const ValueKey('live-card-gps')),
+          findsOneWidget,
+        );
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('live-chart-gyroscope')),
+          250,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(
+          find.byKey(const ValueKey('sensor-catalog-card-giroscopio')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('live-chart-gyroscope')),
+          findsOneWidget,
+        );
+
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('sensor-catalog-card-audio')),
+          250,
+          scrollable: find.byType(Scrollable).last,
+        );
+        expect(
+          find.byKey(const ValueKey('sensor-catalog-card-camera')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('sensor-catalog-card-audio')),
           findsOneWidget,
         );
 
@@ -297,12 +336,44 @@ void main() {
         expect(vm.signalHistory.last.accelX, equals(1.5));
         expect(vm.signalHistory.last.accelY, equals(-0.8));
         expect(vm.signalHistory.last.gyroX, equals(0.33));
+
+        // Volta ao topo e abre modal expandido do acelerômetro
+        await tester.scrollUntilVisible(
+          find.byKey(const ValueKey('expand-sensor-acelerometro')),
+          -300,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('expand-sensor-acelerometro')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('expand-sensor-acelerometro')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('sensor-detail-modal-acelerometro')),
+          findsOneWidget,
+        );
+        expect(find.textContaining('200 Hz'), findsAtLeastNWidgets(1));
+        expect(find.textContaining('Para que serve'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('modal-live-chart-accelerometer')),
+          findsOneWidget,
+        );
+
+        await tester.tap(
+          find.byKey(const ValueKey('close-sensor-detail-modal')),
+        );
+        await tester.pumpAndSettle();
+
         expect(tester.takeException(), isNull);
       },
     );
 
     testWidgets(
-      'SensoresScreen: aba Sinais ao Vivo não sofre RenderFlex overflow em tela estreita (320px)',
+      'SensoresScreen: aba Sensores não sofre RenderFlex overflow em tela estreita (320px)',
       (tester) async {
         tester.view.physicalSize = const Size(320 * 2.0, 800 * 2.0);
         tester.view.devicePixelRatio = 2.0;
@@ -311,15 +382,21 @@ void main() {
 
         final vm = NivelBolhaViewModel(autoStart: false);
         addTearDown(vm.dispose);
+        SharedPreferences.setMockInitialValues({});
 
         await tester.pumpWidget(
           MaterialApp(home: SensoresScreen(viewModel: vm)),
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Sinais ao Vivo'));
+        await tester.tap(find.text('Sensores'));
         await tester.pumpAndSettle();
 
+        await tester.scrollUntilVisible(
+          find.text('Janela: 1 min (60s)'),
+          250,
+          scrollable: find.byType(Scrollable).last,
+        );
         expect(find.text('Janela: 1 min (60s)'), findsAtLeastNWidgets(1));
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());

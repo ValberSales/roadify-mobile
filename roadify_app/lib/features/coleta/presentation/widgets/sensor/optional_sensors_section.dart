@@ -15,6 +15,7 @@ class OptionalSensorsSection extends StatefulWidget {
   final SensorSelectionChanged onSensorChanged;
   final OptionalSensorSettings settings;
   final ValueChanged<OptionalSensorSettings> onSettingsChanged;
+  final DeviceSensorsCatalog? hardwareCatalog;
 
   const OptionalSensorsSection({
     super.key,
@@ -22,6 +23,7 @@ class OptionalSensorsSection extends StatefulWidget {
     required this.onSensorChanged,
     required this.settings,
     required this.onSettingsChanged,
+    this.hardwareCatalog,
   });
 
   @override
@@ -88,10 +90,18 @@ class _OptionalSensorsSectionState extends State<OptionalSensorsSection> {
   }
 
   String? _validateGyroscopeFrequency(String? value) {
+    final l10n = AppLocalizations.of(context);
     final rate = int.tryParse(value?.trim() ?? '');
-    if (rate == null) return AppLocalizations.of(context).text('customFrequencyError');
-    if (rate < 50 || rate > 500) {
-      return AppLocalizations.of(context).text('frequencyRange');
+    if (rate == null) return l10n.text('customFrequencyError');
+    final gyroSpec = widget.hardwareCatalog?.specFor(SensorColeta.giroscopio);
+    final minHz = gyroSpec?.minFrequencyHz ?? 50;
+    final maxHz = gyroSpec?.maxFrequencyHz ?? 500;
+    if (rate < minHz || rate > maxHz) {
+      return l10n
+          .text('frequencyRangeDynamic')
+          .replaceAll('{min}', '$minHz')
+          .replaceAll('{max}', '$maxHz')
+          .replaceAll('{unit}', 'Hz');
     }
     return null;
   }
@@ -130,6 +140,17 @@ class _OptionalSensorsSectionState extends State<OptionalSensorsSection> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final catalog = widget.hardwareCatalog;
+    final gyroSpec = catalog?.specFor(SensorColeta.giroscopio);
+    final cameraSpec = catalog?.specFor(SensorColeta.camera);
+    final audioSpec = catalog?.specFor(SensorColeta.audio);
+
+    final gyroAvailable = gyroSpec?.isAvailable ?? true;
+    final gyroMinHz = gyroSpec?.minFrequencyHz ?? 50;
+    final gyroMaxHz = gyroSpec?.maxFrequencyHz ?? 500;
+    final cameraAvailable = cameraSpec?.isAvailable ?? true;
+    final audioAvailable = audioSpec?.isAvailable ?? true;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -144,12 +165,15 @@ class _OptionalSensorsSectionState extends State<OptionalSensorsSection> {
           title: l10n.text('gyroscope'),
           subtitle: l10n.text('gyroscopeSubtitle'),
           icon: Icons.screen_rotation_alt_rounded,
-          selected: widget.selectedSensors.contains(SensorColeta.giroscopio),
-          onChanged: widget.onSensorChanged,
+          available: gyroAvailable,
+          selected:
+              gyroAvailable &&
+              widget.selectedSensors.contains(SensorColeta.giroscopio),
+          onChanged: gyroAvailable ? widget.onSensorChanged : null,
           settings: SensorFrequencySelector(
             keyPrefix: 'gyro',
-            minimum: 50,
-            maximum: 500,
+            minimum: gyroMinHz,
+            maximum: gyroMaxHz,
             title: l10n.text('gyroscopeFrequencyTitle'),
             unit: 'Hz',
             presets: _gyroscopePresets,
@@ -168,8 +192,11 @@ class _OptionalSensorsSectionState extends State<OptionalSensorsSection> {
           title: l10n.text('camera'),
           subtitle: l10n.text('cameraSubtitle'),
           icon: Icons.photo_camera_outlined,
-          selected: widget.selectedSensors.contains(SensorColeta.camera),
-          onChanged: widget.onSensorChanged,
+          available: cameraAvailable,
+          selected:
+              cameraAvailable &&
+              widget.selectedSensors.contains(SensorColeta.camera),
+          onChanged: cameraAvailable ? widget.onSensorChanged : null,
           settings: _cameraSettings(),
         ),
         const SizedBox(height: AppDimensions.space12),
@@ -178,8 +205,11 @@ class _OptionalSensorsSectionState extends State<OptionalSensorsSection> {
           title: l10n.text('audio'),
           subtitle: l10n.text('audioSubtitle'),
           icon: Icons.mic_none_rounded,
-          selected: widget.selectedSensors.contains(SensorColeta.audio),
-          onChanged: widget.onSensorChanged,
+          available: audioAvailable,
+          selected:
+              audioAvailable &&
+              widget.selectedSensors.contains(SensorColeta.audio),
+          onChanged: audioAvailable ? widget.onSensorChanged : null,
           settings: _audioSettings(),
         ),
       ],
@@ -238,7 +268,13 @@ class _OptionalSensorsSectionState extends State<OptionalSensorsSection> {
         Wrap(
           spacing: AppDimensions.space8,
           children: CameraFacing.values.map((facing) {
-            final selected = camera.facing == facing;
+            final cameraSpec = widget.hardwareCatalog?.specFor(
+              SensorColeta.camera,
+            );
+            final facingAvailable = facing == CameraFacing.front
+                ? (cameraSpec?.hasFrontCamera ?? true)
+                : (cameraSpec?.hasRearCamera ?? true);
+            final selected = facingAvailable && camera.facing == facing;
             final isFront = facing == CameraFacing.front;
             return ChoiceChip(
               key: ValueKey('camera-facing-${facing.name}'),
@@ -257,16 +293,18 @@ class _OptionalSensorsSectionState extends State<OptionalSensorsSection> {
                     : context.colors.onSurface,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
-              onSelected: (_) => _updateSettings(
-                camera: CameraCaptureSettings(
-                  mediaType: camera.mediaType,
-                  facing: facing,
-                  automatic: camera.automatic,
-                  interval: camera.interval,
-                  intervalUnit: camera.intervalUnit,
-                  videoDurationSeconds: camera.videoDurationSeconds,
-                ),
-              ),
+              onSelected: facingAvailable
+                  ? (_) => _updateSettings(
+                      camera: CameraCaptureSettings(
+                        mediaType: camera.mediaType,
+                        facing: facing,
+                        automatic: camera.automatic,
+                        interval: camera.interval,
+                        intervalUnit: camera.intervalUnit,
+                        videoDurationSeconds: camera.videoDurationSeconds,
+                      ),
+                    )
+                  : null,
             );
           }).toList(),
         ),

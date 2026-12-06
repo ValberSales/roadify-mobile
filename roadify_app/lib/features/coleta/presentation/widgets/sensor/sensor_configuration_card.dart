@@ -13,6 +13,7 @@ class SensorConfigurationCard extends StatelessWidget {
   final bool selected;
   final SensorSelectionChanged? onChanged;
   final bool requiredSensor;
+  final bool available;
   final Widget? settings;
 
   const SensorConfigurationCard({
@@ -24,6 +25,7 @@ class SensorConfigurationCard extends StatelessWidget {
     required this.selected,
     this.onChanged,
     this.requiredSensor = false,
+    this.available = true,
     this.settings,
   });
 
@@ -34,12 +36,16 @@ class SensorConfigurationCard extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       decoration: BoxDecoration(
-        color: selected
+        color: !available
+            ? colors.surfaceContainerHighest.withValues(alpha: 0.35)
+            : selected
             ? colors.primaryContainer.withValues(alpha: 0.32)
             : colors.surfaceContainerLow,
         borderRadius: AppDimensions.borderRadiusCard,
         border: Border.all(
-          color: selected
+          color: !available
+              ? colors.outlineVariant.withValues(alpha: 0.6)
+              : selected
               ? colors.primary.withValues(alpha: 0.45)
               : colors.outlineVariant,
         ),
@@ -56,12 +62,13 @@ class SensorConfigurationCard extends StatelessWidget {
               title: title,
               subtitle: subtitle,
               icon: icon,
-              selected: selected,
+              selected: available && selected,
               requiredSensor: requiredSensor,
-              onChanged: onChanged,
+              available: available,
+              onChanged: available ? onChanged : null,
             ),
           ),
-          if (selected && settings != null)
+          if (available && selected && settings != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppDimensions.space12,
