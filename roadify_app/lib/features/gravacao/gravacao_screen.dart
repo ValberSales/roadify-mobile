@@ -8,21 +8,28 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../../core/database/app_database.dart';
+import '../../core/device/device_hardware_service.dart';
 import '../../core/di/setup_locator.dart';
+import '../../core/session/background_recording_service.dart';
 import '../../core/theme/app_dimensions.dart';
 import '../../core/theme/theme_extensions.dart';
 import '../coleta/viewmodels/coleta_viewmodel.dart';
+import '../dados/services/sensor_specs_serializer.dart';
 import 'services/recording_repository.dart';
 import 'services/sensor_sampling_isolate.dart';
 import 'services/sensor_trace_buffer.dart';
 import 'widgets/audio_recording_indicator.dart';
 import 'widgets/recorded_media_preview.dart';
+import 'widgets/recording_live_map.dart';
+import 'widgets/recording_route_summary_map.dart';
 import 'widgets/recording_telemetry_widgets.dart';
 
 /// Tela de Gravação e Telemetria em Pista (Cockpit HUD — RF04).
@@ -33,19 +40,22 @@ class GravacaoScreen extends StatefulWidget {
   final ConfiguracaoColeta configuracao;
   final RecordingRepository? repository;
   final bool captureDeviceSensors;
+  final BackgroundRecordingService? backgroundRecordingService;
 
   const GravacaoScreen({
     super.key,
     required this.configuracao,
     this.repository,
     this.captureDeviceSensors = true,
+    this.backgroundRecordingService,
   });
 
   @override
   State<GravacaoScreen> createState() => _GravacaoScreenState();
 }
 
-class _GravacaoScreenState extends State<GravacaoScreen> {
+class _GravacaoScreenState extends State<GravacaoScreen>
+    with WidgetsBindingObserver {
   late final Stopwatch _stopwatch;
   final Stopwatch _audioStopwatch = Stopwatch();
   final Stopwatch _videoStopwatch = Stopwatch();
@@ -54,6 +64,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   final ValueNotifier<int> _mediaRevision = ValueNotifier(0);
   RecordingRepository get _repository =>
       widget.repository ?? RecordingRepository(getIt<AppDatabase>());
+  late final BackgroundRecordingService _backgroundRecordingService;
+  StreamSubscription<void>? _backgroundStopSubscription;
+  bool _isSummaryDialogOpen = false;
   int? _runId;
   Timer? _tickerTimer;
   Timer? _mediaTickerTimer;
@@ -79,6 +92,12 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   double _currentY = 0.0;
   double _currentZ = 9.81;
   Position? _lastPosition;
+  // Última posição de GPS, publicada para o mapa ao vivo da tela.
+  final ValueNotifier<Position?> _livePosition = ValueNotifier(null);
+  // Percurso completo em memória, usado no mapa do resumo final.
+  final List<LatLng> _routePoints = [];
+  static const double _routeMinStepMeters = 3;
+  static const int _routeMaxPoints = 20000;
   DateTime? _lastGpsSampleAt;
   double _lastGpsStoredAtDistanceMeters = 0;
   double _distanceMeters = 0;
@@ -98,6 +117,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   int? _memoryUsageBytes;
   int? _batteryPercent;
   int? _initialBatteryPercent;
+  DateTime? _startedAt;
+  String? _deviceManufacturer;
+  String? _deviceModel;
   CameraController? _cameraController;
   AudioRecorder? _audioRecorder;
   bool _isRecordingVideo = false;
@@ -116,15 +138,78 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   bool _isFinalizing = false;
   bool _isFinalized = false;
 
+  String get _collectionDisplayTitle {
+    final nome = widget.configuracao.nomeColeta?.trim();
+    if (nome != null && nome.isNotEmpty) return nome;
+    final trecho = widget.configuracao.trecho.trim();
+    if (trecho.isNotEmpty) return trecho;
+    return widget.configuracao.identificador;
+  }
+
+  bool get _shouldManageBackgroundService =>
+      widget.captureDeviceSensors || widget.backgroundRecordingService != null;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _backgroundRecordingService =
+        widget.backgroundRecordingService ??
+        (getIt.isRegistered<BackgroundRecordingService>()
+            ? getIt<BackgroundRecordingService>()
+            : BackgroundRecordingService());
+    _backgroundStopSubscription = _backgroundRecordingService.onStopRequested
+        .listen((_) => _handleBackgroundStopRequest());
     _stopwatch = Stopwatch();
     unawaited(_startRecording());
   }
 
+  void _handleBackgroundStopRequest() {
+    if (!mounted || !_isRecording || _isFinalizing || _isFinalized) return;
+    if (_isSummaryDialogOpen) {
+      Navigator.of(context, rootNavigator: true).maybePop(false);
+    }
+    unawaited(_salvarEFechar());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        _isRecording &&
+        !_isFinalizing &&
+        !_isFinalized) {
+      if (widget.captureDeviceSensors) {
+        unawaited(WakelockPlus.enable());
+      }
+      _elapsed = _stopwatch.elapsed;
+      _telemetryRevision.value++;
+      unawaited(_checkPendingNotificationStop());
+    }
+  }
+
+  Future<void> _checkPendingNotificationStop() async {
+    final pendingStop =
+        await _backgroundRecordingService.consumePendingStopRequest();
+    if (pendingStop) {
+      _handleBackgroundStopRequest();
+    }
+  }
+
   void _validateCaptureConfiguration() {
     widget.configuracao.validarParaGravacao();
+  }
+
+  BackgroundNotificationLabels _currentNotificationLabels() {
+    if (!mounted) return const BackgroundNotificationLabels();
+    final l10n = AppLocalizations.of(context);
+    return BackgroundNotificationLabels(
+      activePrefix: l10n.text('liveNotifActivePrefix'),
+      elapsedPrefix: l10n.text('liveNotifElapsedPrefix'),
+      returnLabel: l10n.text('liveNotifReturnBtn'),
+      stopLabel: l10n.text('liveNotifStopBtn'),
+      stoppingMessage: l10n.text('liveNotifStoppingMsg'),
+    );
   }
 
   Future<void> _startRecording() async {
@@ -146,6 +231,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       if (widget.captureDeviceSensors) {
         await _ensureLocationPermission();
         try {
+          await Permission.notification.request();
+        } catch (_) {}
+        try {
           final device = await DeviceInfoPlugin().deviceInfo;
           manufacturer = Platform.isIOS
               ? 'Apple'
@@ -163,6 +251,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       }
 
       final startedAt = DateTime.now();
+      _startedAt = startedAt;
+      _deviceManufacturer = manufacturer;
+      _deviceModel = model;
       _runId = await _repository.startRun(
         configuration: widget.configuracao,
         startedAt: startedAt,
@@ -181,10 +272,32 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         unawaited(_initializeOptionalMedia());
       }
 
+      if (_shouldManageBackgroundService) {
+        await _backgroundRecordingService.start(
+          title: _collectionDisplayTitle,
+          startedAt: startedAt,
+          distanceKm: 0.0,
+          labels: _currentNotificationLabels(),
+        );
+      }
+
       _stopwatch.start();
       _batchTimer = Timer.periodic(
         const Duration(seconds: 1),
-        (_) => unawaited(_flushPendingSamples()),
+        (_) {
+          unawaited(_flushPendingSamples());
+          if (_shouldManageBackgroundService && _isRecording && !_isFinalizing) {
+            unawaited(
+              _backgroundRecordingService.update(
+                title: _collectionDisplayTitle,
+                startedAt: _startedAt ?? startedAt,
+                elapsed: _stopwatch.elapsed,
+                distanceKm: _distanceMeters / 1000,
+                labels: _currentNotificationLabels(),
+              ),
+            );
+          }
+        },
       );
       _tickerTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
         if (!mounted) return;
@@ -321,7 +434,12 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
           .listen(
             (event) {
               try {
-                sampler.addGyroscope(x: event.x, y: event.y, z: event.z);
+                sampler.addGyroscope(
+                  elapsedMicroseconds: _sensorClock.elapsedMicroseconds,
+                  x: event.x,
+                  y: event.y,
+                  z: event.z,
+                );
               } catch (error) {
                 _handleStreamFailure(
                   'Falha ao encaminhar leitura do giroscópio: $error',
@@ -376,6 +494,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
     if (samples.isEmpty) return;
     _pendingSensorSamples.addAll(samples);
     _sensorSampleCount += samples.length;
+    // Backpressure: interrompe captura antes de acumular RAM excessiva caso o SQLite atrase.
     if (_pendingSensorSamples.length + _pendingGpsPoints.length >= 1000) {
       _handleStreamFailure(
         'O banco local não está acompanhando a aquisição. A captura foi pausada para preservar as amostras pendentes.',
@@ -403,7 +522,8 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         distanceFilter: 0,
         activityType: ActivityType.automotiveNavigation,
         pauseLocationUpdatesAutomatically: false,
-        allowBackgroundLocationUpdates: false,
+        allowBackgroundLocationUpdates: true,
+        showBackgroundLocationIndicator: true,
       );
     } else {
       locationSettings = LocationSettings(
@@ -421,6 +541,31 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
           ),
           cancelOnError: true,
         );
+  }
+
+  void _appendRoutePoint(Position position) {
+    final point = LatLng(position.latitude, position.longitude);
+    if (_routePoints.isNotEmpty) {
+      final last = _routePoints.last;
+      final step = Geolocator.distanceBetween(
+        last.latitude,
+        last.longitude,
+        point.latitude,
+        point.longitude,
+      );
+      if (step < _routeMinStepMeters) return;
+    }
+    _routePoints.add(point);
+    if (_routePoints.length > _routeMaxPoints) {
+      // Decimação: mantém metade dos pontos (e sempre o primeiro) para
+      // limitar a memória em gravações muito longas.
+      final reduced = <LatLng>[
+        for (var i = 0; i < _routePoints.length; i += 2) _routePoints[i],
+      ];
+      _routePoints
+        ..clear()
+        ..addAll(reduced);
+    }
   }
 
   void _onPosition(Position position) {
@@ -448,6 +593,8 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
     }
     _lastPosition = position;
     _lastGpsSampleAt = now;
+    _livePosition.value = position;
+    _appendRoutePoint(position);
     final minimumDistanceMeters = widget.configuracao.intervaloMetros;
     if (_gpsPointCount == 0 ||
         _distanceMeters - _lastGpsStoredAtDistanceMeters >=
@@ -783,6 +930,8 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       ),
     );
     final position = _lastPosition;
+    final odometerKm =
+        widget.configuracao.odometroInicial + _distanceMeters / 1000;
     final mediaId = await _repository.saveMedia(
       runId: _runId!,
       mediaType: type,
@@ -790,6 +939,10 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       recordedAt: timestamp,
       latitude: position?.latitude,
       longitude: position?.longitude,
+      odometerKm: odometerKm,
+      altitudeMeters: position?.altitude,
+      speedMetersPerSecond: position?.speed,
+      accuracyMeters: position?.accuracy,
     );
     if (path.normalize(file.path) != path.normalize(savedFile.path)) {
       await File(file.path).delete();
@@ -914,6 +1067,11 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_backgroundStopSubscription?.cancel());
+    if (_shouldManageBackgroundService) {
+      unawaited(_backgroundRecordingService.stop());
+    }
     _tickerTimer?.cancel();
     _batchTimer?.cancel();
     _memoryMonitorTimer?.cancel();
@@ -931,6 +1089,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
     _stopwatch.stop();
     _telemetryRevision.dispose();
     _mediaRevision.dispose();
+    _livePosition.dispose();
     super.dispose();
   }
 
@@ -1296,6 +1455,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
               .replaceAll('{active}', '$activeMediaCount');
     final finalOdometer = config.odometroInicial + _distanceMeters / 1000;
 
+    _isSummaryDialogOpen = true;
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1411,6 +1571,16 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
                         style: Theme.of(ctx).textTheme.bodySmall,
                       ),
                     ),
+                  if (widget.captureDeviceSensors)
+                    _buildInformationSection(
+                      ctx,
+                      title: l10n.text('routeSummaryTitle'),
+                      children: [
+                        RecordingRouteSummaryMap(
+                          route: List<LatLng>.unmodifiable(_routePoints),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -1433,6 +1603,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         ],
       ),
     );
+    _isSummaryDialogOpen = false;
 
     if (confirmar == true && mounted) {
       await _salvarEFechar();
@@ -1440,7 +1611,8 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   }
 
   Future<void> _salvarEFechar() async {
-    if (_isStarting || _runId == null) return;
+    // Guarda idempotente: evita dupla gravação caso o botão da UI e a notificação disparem juntos.
+    if (_isStarting || _isFinalizing || _isFinalized || _runId == null) return;
     _stopwatch.stop();
     _elapsed = _stopwatch.elapsed;
     _telemetryRevision.value++;
@@ -1461,19 +1633,59 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
       await _flushPendingSamples(propagate: true);
+      final endedAt = DateTime.now();
+      final hardwareService = getIt.isRegistered<DeviceHardwareService>()
+          ? getIt<DeviceHardwareService>()
+          : DeviceHardwareService();
+      final catalog = await hardwareService.getSensorsCatalog();
+      final snapshot = SensorSpecsSerializer.buildSnapshot(
+        runId: _runId!,
+        title: widget.configuracao.nomeColeta?.trim().isNotEmpty == true
+            ? widget.configuracao.nomeColeta!.trim()
+            : 'Coleta #$_runId',
+        config: widget.configuracao,
+        catalog: catalog,
+        startedAt: _startedAt ?? endedAt.subtract(_elapsed),
+        endedAt: endedAt,
+        accelSamples: _sensorSampleCount,
+        gpsPoints: _gpsPointCount,
+        mediaCount: _mediaCount,
+        gyroSamples: widget.configuracao.sensoresSelecionados.contains(
+          SensorColeta.giroscopio,
+        )
+            ? _sensorSampleCount
+            : 0,
+        manufacturer: _deviceManufacturer,
+        model: _deviceModel,
+      );
+      final sensorSpecsJson = SensorSpecsSerializer.toJsonString(snapshot);
+
       await _repository.finishRun(
         runId: _runId!,
-        endedAt: DateTime.now(),
+        endedAt: endedAt,
         duration: _elapsed,
         distanceKm: _distanceMeters / 1000,
         sensorSampleCount: _sensorSampleCount,
         gpsPointCount: _gpsPointCount,
         mediaCount: _mediaCount,
+        sensorSpecsJson: sensorSpecsJson,
         vehicleId: widget.configuracao.vehicleId,
         finalOdometer:
             widget.configuracao.odometroInicial + _distanceMeters / 1000,
       );
+      if (widget.captureDeviceSensors) {
+        try {
+          final runDir = await _mediaDirectory();
+          await SensorSpecsSerializer.persistRunSensorSpecFiles(
+            runDir: runDir,
+            snapshot: snapshot,
+          );
+        } catch (_) {}
+      }
       _isFinalized = true;
+      if (_shouldManageBackgroundService) {
+        await _backgroundRecordingService.stop();
+      }
       if (widget.captureDeviceSensors) await WakelockPlus.disable();
       await _releaseCameraController();
       await _audioRecorder?.dispose();
@@ -2092,6 +2304,10 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
                 ],
                 _buildRecordingMetrics(context),
                 const SizedBox(height: AppDimensions.space12),
+                if (widget.captureDeviceSensors) ...[
+                  RecordingLiveMap(position: _livePosition),
+                  const SizedBox(height: AppDimensions.space12),
+                ],
                 _buildAccelerometerChart(context),
                 const SizedBox(height: AppDimensions.space16),
                 Container(

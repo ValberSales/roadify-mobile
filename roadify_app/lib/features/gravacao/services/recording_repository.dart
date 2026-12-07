@@ -12,6 +12,7 @@ class RecordedSensorSample {
   final double? gyroscopeX;
   final double? gyroscopeY;
   final double? gyroscopeZ;
+  final DateTime? gyroscopeRecordedAt;
 
   const RecordedSensorSample({
     required this.recordedAt,
@@ -21,6 +22,7 @@ class RecordedSensorSample {
     this.gyroscopeX,
     this.gyroscopeY,
     this.gyroscopeZ,
+    this.gyroscopeRecordedAt,
   });
 }
 
@@ -129,16 +131,26 @@ class RecordingRepository {
           batch.insertAll(
             database.sensorReadingsTable,
             sensorSamples.map(
-              (sample) => SensorReadingsTableCompanion.insert(
-                runId: runId,
-                recordedAt: sample.recordedAt.toUtc(),
-                accelerometerX: sample.accelerometerX,
-                accelerometerY: sample.accelerometerY,
-                accelerometerZ: sample.accelerometerZ,
-                gyroscopeX: Value(sample.gyroscopeX),
-                gyroscopeY: Value(sample.gyroscopeY),
-                gyroscopeZ: Value(sample.gyroscopeZ),
-              ),
+              (sample) {
+                final utc = sample.recordedAt.toUtc();
+                final gyroUtc = sample.gyroscopeRecordedAt?.toUtc();
+                return SensorReadingsTableCompanion.insert(
+                  runId: runId,
+                  recordedAt: utc,
+                  recordedAtMicros: Value(utc.microsecondsSinceEpoch),
+                  recordedAtIso: Value(utc.toIso8601String()),
+                  accelerometerX: sample.accelerometerX,
+                  accelerometerY: sample.accelerometerY,
+                  accelerometerZ: sample.accelerometerZ,
+                  gyroscopeX: Value(sample.gyroscopeX),
+                  gyroscopeY: Value(sample.gyroscopeY),
+                  gyroscopeZ: Value(sample.gyroscopeZ),
+                  gyroscopeRecordedAtMicros: Value(
+                    gyroUtc?.microsecondsSinceEpoch,
+                  ),
+                  gyroscopeRecordedAtIso: Value(gyroUtc?.toIso8601String()),
+                );
+              },
             ),
           );
         });
@@ -148,16 +160,21 @@ class RecordingRepository {
           batch.insertAll(
             database.gpsPointsTable,
             gpsPoints.map(
-              (point) => GpsPointsTableCompanion.insert(
-                runId: runId,
-                recordedAt: point.recordedAt.toUtc(),
-                latitude: point.latitude,
-                longitude: point.longitude,
-                altitudeMeters: Value(point.altitudeMeters),
-                speedMetersPerSecond: Value(point.speedMetersPerSecond),
-                headingDegrees: Value(point.headingDegrees),
-                accuracyMeters: Value(point.accuracyMeters),
-              ),
+              (point) {
+                final utc = point.recordedAt.toUtc();
+                return GpsPointsTableCompanion.insert(
+                  runId: runId,
+                  recordedAt: utc,
+                  recordedAtMicros: Value(utc.microsecondsSinceEpoch),
+                  recordedAtIso: Value(utc.toIso8601String()),
+                  latitude: point.latitude,
+                  longitude: point.longitude,
+                  altitudeMeters: Value(point.altitudeMeters),
+                  speedMetersPerSecond: Value(point.speedMetersPerSecond),
+                  headingDegrees: Value(point.headingDegrees),
+                  accuracyMeters: Value(point.accuracyMeters),
+                );
+              },
             ),
           );
         });
@@ -182,6 +199,7 @@ class RecordingRepository {
     required int sensorSampleCount,
     required int gpsPointCount,
     required int mediaCount,
+    String? sensorSpecsJson,
     int? vehicleId,
     double? finalOdometer,
   }) async {
@@ -203,6 +221,9 @@ class RecordingRepository {
               accelerometerSampleCount: Value(sensorSampleCount),
               gpsPointCount: Value(gpsPointCount),
               mediaCount: Value(mediaCount),
+              sensorSpecsJson: sensorSpecsJson == null
+                  ? const Value.absent()
+                  : Value(sensorSpecsJson),
             ),
           );
       if (changed != 1) {
@@ -230,7 +251,12 @@ class RecordingRepository {
     required DateTime recordedAt,
     double? latitude,
     double? longitude,
+    double? odometerKm,
+    double? altitudeMeters,
+    double? speedMetersPerSecond,
+    double? accuracyMeters,
   }) {
+    final utc = recordedAt.toUtc();
     return database
         .into(database.mediaRecordsTable)
         .insert(
@@ -238,9 +264,15 @@ class RecordingRepository {
             runId: runId,
             mediaType: mediaType,
             filePath: filePath,
-            recordedAt: recordedAt.toUtc(),
+            recordedAt: utc,
+            recordedAtMicros: Value(utc.microsecondsSinceEpoch),
+            recordedAtIso: Value(utc.toIso8601String()),
             latitude: Value(latitude),
             longitude: Value(longitude),
+            odometerKm: Value(odometerKm),
+            altitudeMeters: Value(altitudeMeters),
+            speedMetersPerSecond: Value(speedMetersPerSecond),
+            accuracyMeters: Value(accuracyMeters),
           ),
         );
   }

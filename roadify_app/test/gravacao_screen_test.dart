@@ -214,6 +214,7 @@ void main() {
 
     final savedRun = (await database.select(database.runsTable).get()).single;
     expect(savedRun.endedAt, isNotNull);
+    expect(savedRun.sensorSpecsJson, isNotNull);
     expect(
       savedRun.configurationJson,
       contains('"accelerometerFrequencyHz":200'),

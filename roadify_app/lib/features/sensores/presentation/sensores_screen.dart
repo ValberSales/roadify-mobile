@@ -1,8 +1,9 @@
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:roadify_app/core/device/device_hardware_service.dart';
+import 'package:roadify_app/core/di/setup_locator.dart';
 import 'package:roadify_app/core/widgets/app_loading_indicator.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_dimensions.dart';
@@ -11,18 +12,25 @@ import '../models/nivel_bolha_state.dart';
 import '../viewmodel/nivel_bolha_viewmodel.dart';
 import 'widgets/bubble_mode_selector.dart';
 import 'widgets/circular_bubble_level.dart';
+import 'widgets/live_waveform_chart.dart';
+import 'widgets/sensor_catalog_descriptions.dart';
+import 'widgets/sensor_detail_modal_sheet.dart';
 import 'widgets/t_bubble_level.dart';
 
-/// Tela de Sensores & Nível Bolha (Feature Sensores — Sprint 4).
+/// Tela de Sensores & Nível Bolha.
 ///
-/// Integra a arquitetura MVVM com a ViewModel desacoplada [NivelBolhaViewModel]
-/// suportando modo duplo de visualização (Circular 2D e Tubular em T),
-/// alternância automática por postura veicular, calibração de tara angular persistida,
-/// e osciloscópios em tempo real a 60 FPS com buffer circular de 50 amostras (Acelerômetro, Giroscópio e GPS).
+/// Aba 1: Nível Bolha (Circular 2D e Tubular em T, calibração persistida).
+/// Aba 2: Catálogo organizado de todos os sensores do dispositivo utilizados
+/// pelo app, com resumo ao vivo e modal expansível com especificações e sinal.
 class SensoresScreen extends StatefulWidget {
   final NivelBolhaViewModel? viewModel;
+  final DeviceHardwareService? hardwareService;
 
-  const SensoresScreen({super.key, this.viewModel});
+  const SensoresScreen({
+    super.key,
+    this.viewModel,
+    this.hardwareService,
+  });
 
   @override
   State<SensoresScreen> createState() => _SensoresScreenState();
@@ -33,6 +41,8 @@ class _SensoresScreenState extends State<SensoresScreen>
   late TabController _tabController;
   late final NivelBolhaViewModel _viewModel;
   late final bool _ownsViewModel;
+  late final DeviceHardwareService _hardwareService;
+  DeviceSensorsCatalog _catalog = DeviceSensorsCatalog.fallback();
   bool _isLoadingCalibration = true;
 
   @override
@@ -45,13 +55,21 @@ class _SensoresScreenState extends State<SensoresScreen>
     _ownsViewModel = widget.viewModel == null;
     _viewModel =
         widget.viewModel ?? NivelBolhaViewModel(autoStart: !isWidgetTest);
-    unawaited(_loadPersistedCalibration());
+    _hardwareService = widget.hardwareService ??
+        (getIt.isRegistered<DeviceHardwareService>()
+            ? getIt<DeviceHardwareService>()
+            : DeviceHardwareService());
+    unawaited(_loadInitialData());
   }
 
-  Future<void> _loadPersistedCalibration() async {
+  Future<void> _loadInitialData() async {
     await _viewModel.loadPersistedCalibration();
+    final catalog = await _hardwareService.getSensorsCatalog();
     if (!mounted) return;
-    setState(() => _isLoadingCalibration = false);
+    setState(() {
+      _catalog = catalog;
+      _isLoadingCalibration = false;
+    });
   }
 
   @override
@@ -82,7 +100,7 @@ class _SensoresScreenState extends State<SensoresScreen>
           labelColor: colors.primary,
           tabs: [
             Tab(text: AppLocalizations.of(context).text('bubbleLevel'), icon: Icon(Icons.screen_rotation_rounded)),
-            Tab(text: AppLocalizations.of(context).text('liveSignals'), icon: Icon(Icons.show_chart_rounded)),
+            Tab(text: AppLocalizations.of(context).text('sensorsCatalogTab'), icon: Icon(Icons.sensors_rounded)),
           ],
         ),
       ),
@@ -407,292 +425,19 @@ class _SensoresScreenState extends State<SensoresScreen>
               ),
             ),
 
-            // Aba 2: Sinais ao Vivo (Janela Contínua de 1 Minuto / 60s)
-            SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                AppDimensions.space20,
-                AppDimensions.space16,
-                AppDimensions.space20,
-                AppDimensions.pillDockHeight +
-                    AppDimensions.pillDockMarginBottom +
-                    40,
-              ),
-              child: Column(
-                children: [
-                  // Banner de Telemetria (Janela Contínua de 1 Minuto)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: (isDark
-                              ? colors.surfaceContainerHighest
-                              : Colors.grey.shade100)
-                          .withValues(alpha: 0.7),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: colors.outlineVariant.withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF10B981),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            AppLocalizations.of(context)
-                                .text('continuousOscilloscopeBanner'),
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            AppLocalizations.of(context).text('live'),
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF10B981),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppDimensions.space16),
-
-                  // 1. SINAL DO ACELERÔMETRO (Eixos X, Y, Z com cores diferenciadas)
-                  _SensorLiveCard(
-                    key: const ValueKey('live-card-accelerometer'),
-                    title: AppLocalizations.of(context)
-                        .text('triaxialAccelerometerTitle'),
-                    subtitle: AppLocalizations.of(context)
-                        .text('triaxialAccelerometerSubtitle'),
-                    color: const Color(0xFF3B82F6),
-                    footerBadges: [
-                      _AxisPillBadge(
-                        label: AppLocalizations.of(context).text('axisX'),
-                        value: _formatSigned(state.accelX),
-                        unit: 'm/s²',
-                        color: const Color(0xFFEF4444),
-                      ),
-                      _AxisPillBadge(
-                        label: AppLocalizations.of(context).text('axisY'),
-                        value: _formatSigned(state.accelY),
-                        unit: 'm/s²',
-                        color: const Color(0xFF10B981),
-                      ),
-                      _AxisPillBadge(
-                        label: AppLocalizations.of(context).text('axisZ'),
-                        value: _formatSigned(state.accelZ),
-                        unit: 'm/s²',
-                        color: const Color(0xFF3B82F6),
-                      ),
-                    ],
-                    chart: _LiveWaveformChart(
-                      key: const ValueKey('live-chart-accelerometer'),
-                      sampleTick: _viewModel.sampleTick,
-                      minValue: -14.0,
-                      maxValue: 14.0,
-                      unitLabel: 'm/s²',
-                      series: [
-                        _WaveformSeries(
-                          label: AppLocalizations.of(context)
-                              .text('axisXLateral'),
-                          color: const Color(0xFFEF4444), // Vermelho
-                          values: _viewModel.signalHistory
-                              .map((s) => s.accelX)
-                              .toList(growable: false),
-                        ),
-                        _WaveformSeries(
-                          label: AppLocalizations.of(context)
-                              .text('axisYLongitudinal'),
-                          color: const Color(0xFF10B981), // Verde
-                          values: _viewModel.signalHistory
-                              .map((s) => s.accelY)
-                              .toList(growable: false),
-                        ),
-                        _WaveformSeries(
-                          label: AppLocalizations.of(context)
-                              .text('axisZVertical'),
-                          color: const Color(0xFF3B82F6), // Azul
-                          values: _viewModel.signalHistory
-                              .map((s) => s.accelZ)
-                              .toList(growable: false),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppDimensions.space16),
-
-                  // 2. SINAL DO GIROSCÓPIO (Eixos X, Y, Z com cores diferenciadas)
-                  _SensorLiveCard(
-                    key: const ValueKey('live-card-gyroscope'),
-                    title: AppLocalizations.of(context)
-                        .text('triaxialGyroscopeTitle'),
-                    subtitle: AppLocalizations.of(context)
-                        .text('triaxialGyroscopeSubtitle'),
-                    color: const Color(0xFF8B5CF6),
-                    footerBadges: [
-                      _AxisPillBadge(
-                        label: AppLocalizations.of(context).text('gyroX'),
-                        value: _formatSigned(state.gyroX),
-                        unit: 'rad/s',
-                        color: const Color(0xFFF59E0B),
-                      ),
-                      _AxisPillBadge(
-                        label: AppLocalizations.of(context).text('gyroY'),
-                        value: _formatSigned(state.gyroY),
-                        unit: 'rad/s',
-                        color: const Color(0xFF8B5CF6),
-                      ),
-                      _AxisPillBadge(
-                        label: AppLocalizations.of(context).text('gyroZ'),
-                        value: _formatSigned(state.gyroZ),
-                        unit: 'rad/s',
-                        color: const Color(0xFF06B6D4),
-                      ),
-                    ],
-                    chart: _LiveWaveformChart(
-                      key: const ValueKey('live-chart-gyroscope'),
-                      sampleTick: _viewModel.sampleTick,
-                      minValue: -3.0,
-                      maxValue: 3.0,
-                      unitLabel: 'rad/s',
-                      series: [
-                        _WaveformSeries(
-                          label: 'Roll Rate (X)',
-                          color: const Color(0xFFF59E0B), // Âmbar
-                          values: _viewModel.signalHistory
-                              .map((s) => s.gyroX)
-                              .toList(growable: false),
-                        ),
-                        _WaveformSeries(
-                          label: 'Pitch Rate (Y)',
-                          color: const Color(0xFF8B5CF6), // Roxo
-                          values: _viewModel.signalHistory
-                              .map((s) => s.gyroY)
-                              .toList(growable: false),
-                        ),
-                        _WaveformSeries(
-                          label: 'Yaw Rate (Z)',
-                          color: const Color(0xFF06B6D4), // Ciano
-                          values: _viewModel.signalHistory
-                              .map((s) => s.gyroZ)
-                              .toList(growable: false),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppDimensions.space16),
-
-                  // 3. TELEMETRIA GPS EM TEMPO REAL
-                  _GpsTelemetryCard(
-                    key: const ValueKey('live-card-gps'),
-                    speedKmh: state.gpsSpeed,
-                    accuracyMeters: state.gpsAccuracy,
-                    altitudeMeters: state.gpsAltitude,
-                    latitude: state.gpsLatitude,
-                    longitude: state.gpsLongitude,
-                    hasSignal: state.hasGpsSignal,
-                  ),
-                  const SizedBox(height: AppDimensions.space16),
-
-                  // 4. INCLINAÇÃO COMPENSADA (ROLL E PITCH)
-                  _SensorLiveCard(
-                    key: const ValueKey('live-card-inclination'),
-                    title: AppLocalizations.of(context)
-                        .text('compensatedInclinationTitle'),
-                    subtitle: AppLocalizations.of(context)
-                        .text('compensatedInclinationSubtitle'),
-                    color: AppColors.secondary,
-                    footerBadges: [
-                      _AxisPillBadge(
-                        label: 'Roll (X)',
-                        value: _formatSigned(state.calibratedAngleX, decimals: 1),
-                        unit: '°',
-                        color: AppColors.secondary,
-                      ),
-                      _AxisPillBadge(
-                        label: 'Pitch (Y)',
-                        value: _formatSigned(state.calibratedAngleY, decimals: 1),
-                        unit: '°',
-                        color: colors.primary,
-                      ),
-                    ],
-                    chart: _LiveWaveformChart(
-                      key: const ValueKey('live-chart-inclination'),
-                      sampleTick: _viewModel.sampleTick,
-                      minValue: -30.0,
-                      maxValue: 30.0,
-                      unitLabel: '°',
-                      series: [
-                        _WaveformSeries(
-                          label: 'Roll (X)',
-                          color: AppColors.secondary,
-                          values: _viewModel.signalHistory
-                              .map((s) => s.roll)
-                              .toList(growable: false),
-                        ),
-                        _WaveformSeries(
-                          label: 'Pitch (Y)',
-                          color: colors.primary,
-                          values: _viewModel.signalHistory
-                              .map((s) => s.pitch)
-                              .toList(growable: false),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppDimensions.space16),
-
-                  // 5. REFERÊNCIA DE TARA ANGULAR
-                  _SensorLiveCard(
-                    key: const ValueKey('live-card-tare'),
-                    title: AppLocalizations.of(context)
-                        .text('angularTareReferenceTitle'),
-                    subtitle: state.isCalibrated
-                        ? AppLocalizations.of(context)
-                              .text('activeMountTareSubtitle')
-                        : AppLocalizations.of(context)
-                              .text('factoryHorizontalDefaultSubtitle'),
-                    color: context.roadQualityColors.boa,
-                    footerBadges: [
-                      _AxisPillBadge(
-                        label: 'Offset X',
-                        value: _formatSigned(state.calibOffsetX, decimals: 1),
-                        unit: '°',
-                        color: context.roadQualityColors.boa,
-                      ),
-                      _AxisPillBadge(
-                        label: 'Offset Y',
-                        value: _formatSigned(state.calibOffsetY, decimals: 1),
-                        unit: '°',
-                        color: AppColors.secondary,
-                      ),
-                    ],
-                    chart: _TareReferenceBarChart(
-                      offsetX: state.calibOffsetX,
-                      offsetY: state.calibOffsetY,
-                      isCalibrated: state.isCalibrated,
-                    ),
-                  ),
-                ],
-              ),
+            // Aba 2: Sensores — Catálogo completo de sensores do app com especificações e modal expansível
+            _SensorsCatalogTab(
+              catalog: _catalog,
+              viewModel: _viewModel,
+              state: state,
+              formatSigned: _formatSigned,
+              onRefreshCatalog: () async {
+                final refreshed = await _hardwareService.getSensorsCatalog(
+                  forceRefresh: true,
+                );
+                if (!mounted) return;
+                setState(() => _catalog = refreshed);
+              },
             ),
           ],
         );
@@ -702,788 +447,481 @@ class _SensoresScreenState extends State<SensoresScreen>
 }
 }
 
-/// Badge compacto de leitura instantânea por eixo.
-class _AxisPillBadge extends StatelessWidget {
-  final String label;
-  final String value;
-  final String unit;
-  final Color color;
+class _SensorsCatalogTab extends StatelessWidget {
+  final DeviceSensorsCatalog catalog;
+  final NivelBolhaViewModel viewModel;
+  final NivelBolhaState state;
+  final String Function(double, {int decimals}) formatSigned;
+  final Future<void> Function() onRefreshCatalog;
 
-  const _AxisPillBadge({
-    required this.label,
-    required this.value,
-    required this.unit,
-    required this.color,
+  const _SensorsCatalogTab({
+    required this.catalog,
+    required this.viewModel,
+    required this.state,
+    required this.formatSigned,
+    required this.onRefreshCatalog,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    final colors = context.colors;
+    final l10n = AppLocalizations.of(context);
+    final specs = catalog.allSpecs;
+    final availableCount = catalog.availableCount;
+
+    return RefreshIndicator(
+      onRefresh: onRefreshCatalog,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppDimensions.space20,
+          AppDimensions.space16,
+          AppDimensions.space20,
+          AppDimensions.pillDockHeight +
+              AppDimensions.pillDockMarginBottom +
+              40,
+        ),
         children: [
           Container(
-            width: 7,
-            height: 7,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '$label: ',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
-                  ),
-                  TextSpan(
-                    text: '$value $unit',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ],
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: colors.primary.withValues(alpha: 0.25),
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.memory_rounded, size: 20, color: colors.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    l10n
+                        .text('sensorsAvailableSummary')
+                        .replaceAll('{available}', '$availableCount')
+                        .replaceAll('{total}', '${specs.length}'),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+          const SizedBox(height: AppDimensions.space16),
+          for (var i = 0; i < specs.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppDimensions.space12),
+            _SensorCatalogCard(
+              spec: specs[i],
+              viewModel: viewModel,
+              state: state,
+              formatSigned: formatSigned,
+              onExpand: () => SensorDetailModalSheet.show(
+                context,
+                spec: specs[i],
+                viewModel: viewModel,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// Card de sensores com osciloscópio e badges informativos.
-class _SensorLiveCard extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-  final Color color;
-  final Widget chart;
-  final List<Widget> footerBadges;
+class _SensorCatalogCard extends StatelessWidget {
+  final DeviceSensorSpec spec;
+  final NivelBolhaViewModel viewModel;
+  final NivelBolhaState state;
+  final String Function(double, {int decimals}) formatSigned;
+  final VoidCallback onExpand;
 
-  const _SensorLiveCard({
-    super.key,
-    required this.title,
-    this.subtitle,
-    required this.color,
-    required this.chart,
-    this.footerBadges = const [],
+  const _SensorCatalogCard({
+    required this.spec,
+    required this.viewModel,
+    required this.state,
+    required this.formatSigned,
+    required this.onExpand,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final typography = context.typography;
+    final l10n = AppLocalizations.of(context);
+    final info = SensorCatalogInfo.resolve(context, spec);
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.space16),
-      decoration: BoxDecoration(
-        color: colors.surface,
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: AppDimensions.borderRadiusCard,
-        border: Border.all(color: colors.outlineVariant),
+        side: BorderSide(
+          color: spec.isAvailable
+              ? colors.outlineVariant
+              : colors.error.withValues(alpha: 0.35),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('sensor-catalog-card-${spec.sensor.name}'),
+        onTap: onExpand,
+        child: Padding(
+          padding: const EdgeInsets.all(AppDimensions.space16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: (spec.isAvailable ? info.accentColor : colors.outline)
+                          .withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      info.icon,
+                      color: spec.isAvailable ? info.accentColor : colors.outline,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          info.title,
+                          style: typography.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          spec.modelAndVendor,
+                          style: typography.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    key: ValueKey('expand-sensor-${spec.sensor.name}'),
+                    tooltip: l10n.text('sensorExpandDetails'),
+                    onPressed: onExpand,
+                    icon: const Icon(Icons.open_in_full_rounded, size: 18),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  _CatalogBadge(
+                    label: spec.isAvailable
+                        ? l10n.text('sensorAvailableBadge')
+                        : l10n.text('sensorUnavailableBadge'),
+                    color: spec.isAvailable
+                        ? const Color(0xFF10B981)
+                        : colors.error,
+                  ),
+                  _CatalogBadge(
+                    label: spec.isRequired
+                        ? l10n.text('requiredBadge')
+                        : l10n.text('optionalSensors'),
+                    color: spec.isRequired ? colors.primary : colors.secondary,
+                  ),
+                  _CatalogBadge(
+                    label:
+                        '${spec.minFrequencyHz}–${spec.maxFrequencyHz} ${spec.frequencyUnit}',
+                    color: info.accentColor,
+                  ),
+                  _CatalogBadge(
+                    label: l10n
+                        .text('sensorRecShort')
+                        .replaceAll('{value}', '${spec.recommendedFrequencyHz}')
+                        .replaceAll('{unit}', spec.frequencyUnit),
+                    color: info.accentColor,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                info.purpose,
+                style: typography.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      title,
-                      style: typography.titleMedium?.copyWith(
+                      '${l10n.text('sensorAllowedLimitsLabel')}: ${spec.limitsLabel}',
+                      style: typography.labelSmall?.copyWith(
                         fontWeight: FontWeight.w700,
+                        color: colors.onSurface,
                       ),
+                    ),
+                    const SizedBox(height: 6),
+                    _buildLiveSnippet(context, info),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Flexible(
+                    child: Text(
+                      l10n.text('sensorExpandDetails'),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle!,
-                        style: typography.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: colors.onSurfaceVariant,
-                        ),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary,
                       ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  AppLocalizations.of(context).text('live'),
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    color: color,
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 14,
+                    color: colors.primary,
+                  ),
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: AppDimensions.space12),
-          chart,
-          if (footerBadges.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: footerBadges,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Card de Telemetria GPS em Tempo Real.
-class _GpsTelemetryCard extends StatelessWidget {
-  final double speedKmh;
-  final double accuracyMeters;
-  final double altitudeMeters;
-  final double latitude;
-  final double longitude;
-  final bool hasSignal;
-
-  const _GpsTelemetryCard({
-    super.key,
-    required this.speedKmh,
-    required this.accuracyMeters,
-    required this.altitudeMeters,
-    required this.latitude,
-    required this.longitude,
-    required this.hasSignal,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final typography = context.typography;
-    final l10n = AppLocalizations.of(context);
-    const gpsColor = Color(0xFF0EA5E9);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppDimensions.space16),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: AppDimensions.borderRadiusCard,
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.satellite_alt_rounded,
-                      size: 20,
-                      color: gpsColor,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.text('gpsKinematicsRealtimeTitle'),
-                        style: typography.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: (hasSignal ? const Color(0xFF10B981) : Colors.orange)
-                      .withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  hasSignal
-                      ? l10n.text('gpsSignalOkUpper')
-                      : l10n.text('gpsLocationUpper'),
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w800,
-                    color: hasSignal ? const Color(0xFF10B981) : Colors.orange,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              // Velocidade
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: gpsColor.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: gpsColor.withValues(alpha: 0.25)),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        l10n.text('speedLabel'),
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        speedKmh.toStringAsFixed(1),
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: gpsColor,
-                        ),
-                      ),
-                      const Text(
-                        'km/h',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Altitude
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerHighest.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
-                  ),
-                  child: Column(
-                    children: [
-                      Text(
-                        l10n.text('altitudeLabel'),
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${altitudeMeters.toStringAsFixed(0)}m',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                      Text(
-                        l10n
-                            .text('accuracyPrefix')
-                            .replaceAll(
-                              '{accuracy}',
-                              accuracyMeters.toStringAsFixed(1),
-                            ),
-                        style: TextStyle(
-                          fontSize: 9.5,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  l10n.text('coordinatesLabel'),
-                  style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    '${latitude.toStringAsFixed(5)}°, ${longitude.toStringAsFixed(5)}°',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      fontFamily: 'monospace',
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Gráfico temporal ao vivo (osciloscópio multicanal com janela contínua de 1 minuto) renderizado via [CustomPaint].
-class _LiveWaveformChart extends StatelessWidget {
-  final List<_WaveformSeries> series;
-  final int sampleTick;
-  final double minValue;
-  final double maxValue;
-  final String unitLabel;
-
-  const _LiveWaveformChart({
-    super.key,
-    required this.series,
-    required this.sampleTick,
-    required this.minValue,
-    required this.maxValue,
-    required this.unitLabel,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final l10n = AppLocalizations.of(context);
-
-    return Semantics(
-      label:
-          'Osciloscópio ao vivo (${series.map((s) => s.label).join(', ')})',
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest.withValues(alpha: 0.35),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: colors.outlineVariant.withValues(alpha: 0.5),
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      ),
+    );
+  }
+
+  Widget _buildLiveSnippet(BuildContext context, SensorCatalogInfo info) {
+    final l10n = AppLocalizations.of(context);
+    if (!spec.isAvailable) {
+      return Text(
+        l10n.text('sensorUnavailableOnDevice'),
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: context.colors.error,
+        ),
+      );
+    }
+
+    return switch (spec.sensor) {
+      SensorColeta.acelerometro => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Legenda dos eixos com Wrap individual por série para evitar RenderFlex overflow em telas estreitas
-            Wrap(
-              spacing: 10,
-              runSpacing: 4,
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                for (var i = 0; i < series.length; i++)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          color: series[i].color,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          series[i].label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                Text(
-                  '${minValue.toStringAsFixed(0)}$unitLabel a +${maxValue.toStringAsFixed(0)}$unitLabel',
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.75),
-                  ),
+            LiveWaveformChart(
+              key: const ValueKey('live-chart-accelerometer'),
+              sampleTick: viewModel.sampleTick,
+              minValue: -14.0,
+              maxValue: 14.0,
+              unitLabel: 'm/s²',
+              height: 82,
+              series: [
+                WaveformSeries(
+                  label: 'X',
+                  color: const Color(0xFFEF4444),
+                  values: viewModel.signalHistory
+                      .map((s) => s.accelX)
+                      .toList(growable: false),
+                ),
+                WaveformSeries(
+                  label: 'Y',
+                  color: const Color(0xFF10B981),
+                  values: viewModel.signalHistory
+                      .map((s) => s.accelY)
+                      .toList(growable: false),
+                ),
+                WaveformSeries(
+                  label: 'Z',
+                  color: const Color(0xFF3B82F6),
+                  values: viewModel.signalHistory
+                      .map((s) => s.accelZ)
+                      .toList(growable: false),
                 ),
               ],
             ),
             const SizedBox(height: 6),
-            // Área de osciloscópio com RepaintBoundary e janela contínua de 1 minuto (60s)
-            SizedBox(
-              height: 110,
-              width: double.infinity,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _LiveWaveformPainter(
-                      series: series,
-                      sampleTick: sampleTick,
-                      windowCapacity: NivelBolhaViewModel.maxHistoryPoints,
-                      minValue: minValue,
-                      maxValue: maxValue,
-                      gridColor: colors.outlineVariant.withValues(alpha: 0.45),
-                      zeroLineColor: colors.onSurfaceVariant.withValues(
-                        alpha: 0.4,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
               children: [
-                Text(
-                  '-60s',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.8),
-                  ),
+                AxisPillBadge(
+                  label: 'X',
+                  value: formatSigned(state.accelX),
+                  unit: 'm/s²',
+                  color: const Color(0xFFEF4444),
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  '-30s',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.8),
-                  ),
+                AxisPillBadge(
+                  label: 'Y',
+                  value: formatSigned(state.accelY),
+                  unit: 'm/s²',
+                  color: const Color(0xFF10B981),
                 ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    l10n.text('timeWindow1MinLabel'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                      color: colors.onSurfaceVariant.withValues(alpha: 0.9),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '0s',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.8),
-                  ),
+                AxisPillBadge(
+                  label: 'Z',
+                  value: formatSigned(state.accelZ),
+                  unit: 'm/s²',
+                  color: const Color(0xFF3B82F6),
                 ),
               ],
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _WaveformSeries {
-  final String label;
-  final Color color;
-  final List<double> values;
-
-  const _WaveformSeries({
-    required this.label,
-    required this.color,
-    required this.values,
-  });
-}
-
-class _LiveWaveformPainter extends CustomPainter {
-  final List<_WaveformSeries> series;
-  final int sampleTick;
-  final int windowCapacity;
-  final double minValue;
-  final double maxValue;
-  final Color gridColor;
-  final Color zeroLineColor;
-
-  const _LiveWaveformPainter({
-    required this.series,
-    required this.sampleTick,
-    this.windowCapacity = NivelBolhaViewModel.maxHistoryPoints,
-    required this.minValue,
-    required this.maxValue,
-    required this.gridColor,
-    required this.zeroLineColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..strokeWidth = 0.8;
-
-    // Linhas horizontais de grade (20%, 50%, 80%)
-    for (final ratio in const [0.2, 0.5, 0.8]) {
-      final y = size.height * ratio;
-      canvas.drawLine(
-        Offset(0, y),
-        Offset(size.width, y),
-        ratio == 0.5
-            ? (Paint()
-                ..color = zeroLineColor
-                ..strokeWidth = 1.1)
-            : gridPaint,
-      );
-    }
-
-    // 6 divisões verticais de 10 segundos cada = janela de 60 segundos (1 minuto)
-    const verticalDivisions = 6;
-    final stepX = size.width / verticalDivisions;
-    final samplesPerDivision = math.max(
-      1,
-      windowCapacity ~/ verticalDivisions,
-    );
-    final shift =
-        (sampleTick % samplesPerDivision) / samplesPerDivision * stepX;
-    for (var i = 0; i <= verticalDivisions + 1; i++) {
-      final x = (i * stepX) - shift;
-      if (x >= 0 && x <= size.width) {
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-      }
-    }
-
-    // Calcula alcance dinâmico caso valores ultrapassem [minValue, maxValue]
-    var effectiveMin = minValue;
-    var effectiveMax = maxValue;
-    for (final s in series) {
-      for (final v in s.values) {
-        if (v < effectiveMin) effectiveMin = v - 2.0;
-        if (v > effectiveMax) effectiveMax = v + 2.0;
-      }
-    }
-    final range = math.max(1e-3, effectiveMax - effectiveMin);
-
-    double mapY(double value) {
-      final normalized = (value - effectiveMin) / range;
-      return (size.height - 6) -
-          (normalized.clamp(0.0, 1.0) * (size.height - 12));
-    }
-
-    for (final s in series) {
-      if (s.values.isEmpty) continue;
-
-      final linePaint = Paint()
-        ..color = s.color
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.8
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-
-      final path = Path();
-      final count = s.values.length;
-      final effectiveWindow = math.max(2, math.max(windowCapacity, count));
-      Offset lastPoint = Offset.zero;
-
-      for (var i = 0; i < count; i++) {
-        final x = count == 1
-            ? size.width
-            : (i / (effectiveWindow - 1)) * (size.width - 6);
-        final y = mapY(s.values[i]);
-        final pt = Offset(x, y);
-        if (i == 0) {
-          path.moveTo(pt.dx, pt.dy);
-        } else {
-          path.lineTo(pt.dx, pt.dy);
-        }
-        lastPoint = pt;
-      }
-
-      canvas.drawPath(path, linePaint);
-
-      // Ponto luminoso na extremidade direita (leitura mais recente em tempo real)
-      final glowPaint = Paint()
-        ..color = s.color.withValues(alpha: 0.28)
-        ..style = PaintingStyle.fill;
-      final dotPaint = Paint()
-        ..color = s.color
-        ..style = PaintingStyle.fill;
-
-      canvas.drawCircle(lastPoint, 6.0, glowPaint);
-      canvas.drawCircle(lastPoint, 3.2, dotPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LiveWaveformPainter oldDelegate) {
-    return oldDelegate.sampleTick != sampleTick ||
-        oldDelegate.windowCapacity != windowCapacity ||
-        oldDelegate.series != series ||
-        oldDelegate.minValue != minValue ||
-        oldDelegate.maxValue != maxValue;
-  }
-}
-
-/// Visualizador gráfico de barras de compensação para a Referência de Tara Angular.
-class _TareReferenceBarChart extends StatelessWidget {
-  final double offsetX;
-  final double offsetY;
-  final bool isCalibrated;
-
-  const _TareReferenceBarChart({
-    required this.offsetX,
-    required this.offsetY,
-    required this.isCalibrated,
-  });
-
-  Widget _buildOffsetRow(
-    BuildContext context, {
-    required String label,
-    required double offsetDeg,
-    required Color color,
-  }) {
-    final colors = context.colors;
-    final clamped = (offsetDeg / 45.0).clamp(-1.0, 1.0);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+      SensorColeta.giroscopio => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LiveWaveformChart(
+              key: const ValueKey('live-chart-gyroscope'),
+              sampleTick: viewModel.sampleTick,
+              minValue: -3.0,
+              maxValue: 3.0,
+              unitLabel: 'rad/s',
+              height: 82,
+              series: [
+                WaveformSeries(
+                  label: 'X',
+                  color: const Color(0xFFF59E0B),
+                  values: viewModel.signalHistory
+                      .map((s) => s.gyroX)
+                      .toList(growable: false),
+                ),
+                WaveformSeries(
+                  label: 'Y',
+                  color: const Color(0xFF8B5CF6),
+                  values: viewModel.signalHistory
+                      .map((s) => s.gyroY)
+                      .toList(growable: false),
+                ),
+                WaveformSeries(
+                  label: 'Z',
+                  color: const Color(0xFF06B6D4),
+                  values: viewModel.signalHistory
+                      .map((s) => s.gyroZ)
+                      .toList(growable: false),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                AxisPillBadge(
+                  label: 'X',
+                  value: formatSigned(state.gyroX),
+                  unit: 'rad/s',
+                  color: const Color(0xFFF59E0B),
+                ),
+                AxisPillBadge(
+                  label: 'Y',
+                  value: formatSigned(state.gyroY),
+                  unit: 'rad/s',
+                  color: const Color(0xFF8B5CF6),
+                ),
+                AxisPillBadge(
+                  label: 'Z',
+                  value: formatSigned(state.gyroZ),
+                  unit: 'rad/s',
+                  color: const Color(0xFF06B6D4),
+                ),
+              ],
+            ),
+          ],
+        ),
+      SensorColeta.gps => Row(
+          key: const ValueKey('live-card-gps'),
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Flexible(
               child: Text(
-                label,
-                style: TextStyle(
+                '${state.gpsLatitude.toStringAsFixed(5)}°, ${state.gpsLongitude.toStringAsFixed(5)}°',
+                style: const TextStyle(
                   fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  fontFamily: 'monospace',
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: 8),
             Text(
-              '${offsetDeg >= 0 ? '+' : ''}${offsetDeg.toStringAsFixed(1)}°',
+              '${state.gpsSpeed.toStringAsFixed(1)} km/h • ±${state.gpsAccuracy.toStringAsFixed(1)}m',
               style: TextStyle(
                 fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: isCalibrated ? color : colors.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+                color: info.accentColor,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 4),
-        SizedBox(
-          height: 10,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final halfWidth = constraints.maxWidth / 2;
-              final barWidth = (clamped.abs() * halfWidth).clamp(
-                2.0,
-                halfWidth,
-              );
-              final left = clamped >= 0 ? halfWidth : halfWidth - barWidth;
-              return Stack(
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      color: colors.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                  ),
-                  Positioned(
-                    left: halfWidth - 0.5,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(
-                      width: 1,
-                      color: colors.onSurfaceVariant.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  Positioned(
-                    left: left,
-                    top: 1,
-                    bottom: 1,
-                    width: barWidth,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: isCalibrated ? color : colors.outline,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
+      SensorColeta.camera => Text(
+          l10n
+              .text('sensorCameraCardSnippet')
+              .replaceAll('{rear}', spec.hasRearCamera ? 'OK' : '--')
+              .replaceAll('{front}', spec.hasFrontCamera ? 'OK' : '--')
+              .replaceAll('{fps}', '${spec.maxFrequencyHz}'),
+          style: Theme.of(context).textTheme.bodySmall,
         ),
-      ],
-    );
+      SensorColeta.audio => Text(
+          l10n
+              .text('sensorAudioCardSnippet')
+              .replaceAll(
+                '{khz}',
+                (spec.recommendedFrequencyHz / 1000).toStringAsFixed(1),
+              ),
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+    };
   }
+}
+
+class _CatalogBadge extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _CatalogBadge({required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
-    final goodColor = context.roadQualityColors.boa;
-    final l10n = AppLocalizations.of(context);
-
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5)),
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
       ),
-      child: Column(
-        children: [
-          _buildOffsetRow(
-            context,
-            label: l10n.text('compensationAxisX'),
-            offsetDeg: offsetX,
-            color: goodColor,
-          ),
-          const SizedBox(height: 10),
-          _buildOffsetRow(
-            context,
-            label: l10n.text('compensationAxisY'),
-            offsetDeg: offsetY,
-            color: AppColors.secondary,
-          ),
-        ],
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     );
   }

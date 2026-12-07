@@ -4,6 +4,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roadify_app/core/database/app_database.dart';
+import 'package:roadify_app/core/device/device_hardware_service.dart';
 import 'package:roadify_app/core/theme/app_colors.dart';
 import 'package:roadify_app/core/theme/app_theme.dart';
 import 'package:roadify_app/core/theme/theme_controller.dart';
@@ -63,12 +64,63 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
 
-      // Renderiza e verifica que os textos estão presentes sem estourar overflow
+      // Renderiza e verifica que os textos reais de fallback estão presentes sem overflow
       expect(find.text('Armazenamento do Aparelho'), findsOneWidget);
-      expect(find.text('143,3 MB usados'), findsOneWidget);
-      expect(find.text('42 GB disponíveis'), findsOneWidget);
+      expect(find.text('86,0 GB de 128,0 GB usados'), findsOneWidget);
+      expect(find.text('0 coletas armazenadas'), findsOneWidget);
+      expect(find.text('42,0 GB disponíveis'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'HomeScreen: exibe dados reais do aparelho e contagem real de coletas no banco',
+    (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      await db.runDao.insertRun(
+        RunsTableCompanion.insert(
+          recordedAt: Value(DateTime.utc(2026, 5, 10, 12)),
+          odometer: const Value(100),
+          distanceKm: const Value(4.5),
+          durationSeconds: const Value(300),
+          accelerometerSampleCount: const Value(1000),
+          gpsPointCount: const Value(50),
+          mediaCount: const Value(0),
+        ),
+      );
+
+      final hardware = DeviceHardwareService(
+        storageInfoProvider: () async => const DeviceStorageInfo(
+          totalBytes: 64 * 1024 * 1024 * 1024,
+          availableBytes: 44 * 1024 * 1024 * 1024,
+          usedBytes: 20 * 1024 * 1024 * 1024,
+          isFromHardware: true,
+        ),
+      );
+      final controller = ThemeController();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(
+            themeController: controller,
+            runDao: db.runDao,
+            hardwareService: hardware,
+            onStartCollection: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('20,0 GB de 64,0 GB usados'), findsOneWidget);
+      expect(find.text('1 coleta armazenada'), findsOneWidget);
+      expect(find.text('44,0 GB disponíveis'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 1));
     },
   );
 

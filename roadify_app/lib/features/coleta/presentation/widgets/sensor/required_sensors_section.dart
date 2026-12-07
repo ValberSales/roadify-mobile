@@ -13,6 +13,12 @@ class RequiredSensorsSection extends StatelessWidget {
   static const List<int> gpsPresets = [1, 2, 5, 10];
 
   final int accelerometerRate;
+  final int accelerometerMinHz;
+  final int accelerometerMaxHz;
+  final bool accelerometerAvailable;
+  final int gpsMinHz;
+  final int gpsMaxHz;
+  final bool gpsAvailable;
   final ValueChanged<int> onAccelerometerRateChanged;
   final ValueChanged<int> onGpsRateChanged;
   final TextEditingController accelerometerFrequencyController;
@@ -24,6 +30,12 @@ class RequiredSensorsSection extends StatelessWidget {
   const RequiredSensorsSection({
     super.key,
     required this.accelerometerRate,
+    this.accelerometerMinHz = 50,
+    this.accelerometerMaxHz = 500,
+    this.accelerometerAvailable = true,
+    this.gpsMinHz = 1,
+    this.gpsMaxHz = 10,
+    this.gpsAvailable = true,
     required this.onAccelerometerRateChanged,
     required this.onGpsRateChanged,
     required this.accelerometerFrequencyController,
@@ -53,12 +65,13 @@ class RequiredSensorsSection extends StatelessWidget {
           title: l10n.text('accelerometer'),
           subtitle: l10n.text('roadIrregularity'),
           icon: Icons.speed_rounded,
-          selected: true,
+          selected: accelerometerAvailable,
           requiredSensor: true,
+          available: accelerometerAvailable,
           settings: SensorFrequencySelector(
             keyPrefix: 'acc',
-            minimum: 50,
-            maximum: 500,
+            minimum: accelerometerMinHz,
+            maximum: accelerometerMaxHz,
             title: l10n.text('accelerometerFrequencyTitle'),
             unit: 'Hz',
             presets: acelerometroPresets,
@@ -77,12 +90,13 @@ class RequiredSensorsSection extends StatelessWidget {
           title: l10n.text('gps'),
           subtitle: l10n.text('gpsRoads'),
           icon: Icons.satellite_alt_rounded,
-          selected: true,
+          selected: gpsAvailable,
           requiredSensor: true,
+          available: gpsAvailable,
           settings: SensorFrequencySelector(
             keyPrefix: 'gps',
-            minimum: 1,
-            maximum: 10,
+            minimum: gpsMinHz,
+            maximum: gpsMaxHz,
             title: l10n.text('gpsFrequencyTitle'),
             unit: 'Hz',
             presets: gpsPresets,

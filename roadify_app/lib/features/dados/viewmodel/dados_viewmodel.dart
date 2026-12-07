@@ -7,6 +7,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:roadify_app/core/database/app_database.dart';
 import 'package:roadify_app/core/database/daos/run_dao.dart';
+import 'package:roadify_app/features/dados/services/run_details_loader.dart';
+import 'package:roadify_app/features/dados/services/sensor_specs_serializer.dart';
 import '../services/run_export_service.dart';
 
 /// Resumo das coordenadas GPS inicial e final de um ensaio (SP2-07).
@@ -37,13 +39,18 @@ class RunGpsCoordinatesSummary {
           : 'Não registrado';
 }
 
-/// Contagem de fotos e vídeos de uma coleta.
+/// Contagem de fotos, vídeos e áudios de uma coleta.
 @immutable
 class RunMediaCounts {
   final int photos;
   final int videos;
+  final int audios;
 
-  const RunMediaCounts({this.photos = 0, this.videos = 0});
+  const RunMediaCounts({
+    this.photos = 0,
+    this.videos = 0,
+    this.audios = 0,
+  });
 
   static const empty = RunMediaCounts();
 }
@@ -63,6 +70,7 @@ class RunListItem {
   final int mediaCount;
   final int photoCount;
   final int videoCount;
+  final int audioCount;
   final int durationSeconds;
   final int? vehicleId;
   final String? deviceManufacturer;
@@ -84,6 +92,7 @@ class RunListItem {
     this.mediaCount = 0,
     this.photoCount = 0,
     this.videoCount = 0,
+    this.audioCount = 0,
     this.durationSeconds = 0,
     this.vehicleId,
     this.deviceManufacturer,
@@ -279,10 +288,13 @@ class DadosViewModel extends ChangeNotifier {
             )..where((t) => t.runId.isIn(runIdsWithMedia))).get();
       final photos = <int, int>{};
       final videos = <int, int>{};
+      final audios = <int, int>{};
       for (final m in records) {
         final type = m.mediaType.toLowerCase();
         if (type.contains('video')) {
           videos[m.runId] = (videos[m.runId] ?? 0) + 1;
+        } else if (type.contains('audio')) {
+          audios[m.runId] = (audios[m.runId] ?? 0) + 1;
         } else {
           photos[m.runId] = (photos[m.runId] ?? 0) + 1;
         }
@@ -291,6 +303,7 @@ class DadosViewModel extends ChangeNotifier {
         result[run.id] = RunMediaCounts(
           photos: photos[run.id] ?? 0,
           videos: videos[run.id] ?? 0,
+          audios: audios[run.id] ?? 0,
         );
       }
     } catch (_) {
@@ -328,6 +341,7 @@ class DadosViewModel extends ChangeNotifier {
         mediaCount: r.mediaCount,
         photoCount: (mediaCounts[r.id] ?? RunMediaCounts.empty).photos,
         videoCount: (mediaCounts[r.id] ?? RunMediaCounts.empty).videos,
+        audioCount: (mediaCounts[r.id] ?? RunMediaCounts.empty).audios,
         vehicleId: r.vehicleId,
         durationSeconds: r.durationSeconds,
         deviceManufacturer: r.deviceManufacturer,
@@ -375,6 +389,14 @@ class DadosViewModel extends ChangeNotifier {
     }
     return result;
   }
+
+  /// Carrega rota completa, mídias georreferenciadas, dados cruzados e especificações dos sensores.
+  Future<RunInspectionData> getRunInspectionData(int runId) =>
+      RunDetailsLoader.load(_dao.attachedDatabase, runId);
+
+  /// Exporta as especificações dos sensores utilizados na coleta no formato escolhido (CSV/TXT/JSON).
+  Future<String?> exportSensorSpecs(int runId, SensorSpecFormat format) =>
+      _exportService.exportSensorSpecsFile(runId, format: format);
 
   /// Gera o ZIP da coleta e pede ao usuário onde salvá-lo.
   /// Retorna o caminho salvo, ou `null` se foi cancelado (ou já havia exportação em curso).

@@ -1,6 +1,8 @@
+import '../../../core/device/device_hardware_service.dart';
 import '../../sensores/models/nivel_bolha_state.dart';
 
-enum SensorColeta { acelerometro, giroscopio, gps, camera, audio }
+export '../../../core/device/device_hardware_service.dart'
+    show DeviceSensorsCatalog, SensorColeta;
 
 enum CollectionOrientation { vertical, horizontal }
 
@@ -134,10 +136,19 @@ class ConfiguracaoColeta {
     );
   }
 
-  void validarParaGravacao() {
+  void validarParaGravacao({DeviceSensorsCatalog? catalog}) {
     if (!sensoresSelecionados.contains(SensorColeta.acelerometro) ||
         !sensoresSelecionados.contains(SensorColeta.gps)) {
       throw StateError('Acelerômetro e GPS são obrigatórios para iniciar.');
+    }
+    if (catalog != null) {
+      for (final sensor in sensoresSelecionados) {
+        if (!catalog.specFor(sensor).isAvailable) {
+          throw StateError(
+            'O sensor ${sensor.name} não está disponível neste dispositivo.',
+          );
+        }
+      }
     }
     if (trecho.trim().isEmpty) {
       throw StateError('Informe o trecho da coleta.');
@@ -153,24 +164,35 @@ class ConfiguracaoColeta {
         odometroInicial > 2000000) {
       throw StateError('Informe uma quilometragem válida.');
     }
-    if (taxaInercialHz < 50 || taxaInercialHz > 500) {
+    final accelSpec = catalog?.specFor(SensorColeta.acelerometro);
+    final accelMin = accelSpec?.minFrequencyHz ?? 50;
+    final accelMax = accelSpec?.maxFrequencyHz ?? 500;
+    if (taxaInercialHz < accelMin || taxaInercialHz > accelMax) {
       throw StateError(
-        'A frequência do acelerômetro deve estar entre 50 e 500 Hz.',
+        'A frequência do acelerômetro deve estar entre $accelMin e $accelMax Hz.',
       );
     }
-    if (taxaGpsHz < 1 || taxaGpsHz > 10) {
-      throw StateError('A frequência do GPS deve estar entre 1 e 10 Hz.');
+    final gpsSpec = catalog?.specFor(SensorColeta.gps);
+    final gpsMin = gpsSpec?.minFrequencyHz ?? 1;
+    final gpsMax = gpsSpec?.maxFrequencyHz ?? 10;
+    if (taxaGpsHz < gpsMin || taxaGpsHz > gpsMax) {
+      throw StateError(
+        'A frequência do GPS deve estar entre $gpsMin e $gpsMax Hz.',
+      );
     }
     if (!intervaloMetros.isFinite || intervaloMetros <= 0) {
       throw StateError('O intervalo de gravação deve ser positivo.');
     }
 
     final options = sensoresOpcionais;
+    final gyroSpec = catalog?.specFor(SensorColeta.giroscopio);
+    final gyroMin = gyroSpec?.minFrequencyHz ?? 50;
+    final gyroMax = gyroSpec?.maxFrequencyHz ?? 500;
     if (sensoresSelecionados.contains(SensorColeta.giroscopio) &&
-        (options.gyroscopeFrequencyHz < 50 ||
-            options.gyroscopeFrequencyHz > 500)) {
+        (options.gyroscopeFrequencyHz < gyroMin ||
+            options.gyroscopeFrequencyHz > gyroMax)) {
       throw StateError(
-        'A frequência do giroscópio deve estar entre 50 e 500 Hz.',
+        'A frequência do giroscópio deve estar entre $gyroMin e $gyroMax Hz.',
       );
     }
     if (sensoresSelecionados.contains(SensorColeta.camera)) {

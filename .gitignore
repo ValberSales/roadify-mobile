@@ -30,3 +30,7 @@
 *.log
 *.tmp
 *.bak
+
+# Backend de referência (nunca versionar)
+roadify_backend-master/
+**/roadify_backend-master/

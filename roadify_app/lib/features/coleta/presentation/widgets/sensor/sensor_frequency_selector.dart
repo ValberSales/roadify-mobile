@@ -60,9 +60,12 @@ class _SensorFrequencySelectorState extends State<SensorFrequencySelector> {
   }
 
   void _checkCustomState() {
+    final inRangePresets = widget.presets
+        .where((hz) => hz >= widget.minimum && hz <= widget.maximum)
+        .toList(growable: false);
     _isCustom =
         widget.currentValue != null &&
-        !widget.presets.contains(widget.currentValue);
+        !inRangePresets.contains(widget.currentValue);
   }
 
   @override
@@ -111,6 +114,8 @@ class _SensorFrequencySelectorState extends State<SensorFrequencySelector> {
             runSpacing: 8,
             children: [
               ...widget.presets.map((hz) {
+                final withinBounds =
+                    hz >= widget.minimum && hz <= widget.maximum;
                 final isSelected = !_isCustom && widget.currentValue == hz;
                 return ChoiceChip(
                   key: ValueKey('chip-${widget.keyPrefix}-$hz'),
@@ -119,17 +124,23 @@ class _SensorFrequencySelectorState extends State<SensorFrequencySelector> {
                     width: 58,
                     child: Center(child: Text('$hz ${widget.unit}')),
                   ),
-                  selected: isSelected,
+                  selected: withinBounds && isSelected,
                   selectedColor: colors.primary,
                   labelStyle: TextStyle(
                     fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? colors.onPrimary : colors.onSurface,
+                    color: !withinBounds
+                        ? colors.onSurfaceVariant.withValues(alpha: 0.4)
+                        : isSelected
+                        ? colors.onPrimary
+                        : colors.onSurface,
                   ),
-                  onSelected: (_) {
-                    setState(() => _isCustom = false);
-                    widget.customController.clear();
-                    widget.onChanged(hz);
-                  },
+                  onSelected: withinBounds
+                      ? (_) {
+                          setState(() => _isCustom = false);
+                          widget.customController.clear();
+                          widget.onChanged(hz);
+                        }
+                      : null,
                 );
               }),
               ChoiceChip(

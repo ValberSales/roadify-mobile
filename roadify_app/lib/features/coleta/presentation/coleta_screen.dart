@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
 import 'package:roadify_app/core/database/app_database.dart';
+import 'package:roadify_app/core/device/device_hardware_service.dart';
 import 'package:roadify_app/core/di/setup_locator.dart';
 import 'package:roadify_app/core/widgets/app_loading_indicator.dart';
 import 'package:roadify_app/features/coleta/presentation/collection_orientation_setup_screen.dart';
@@ -24,12 +25,14 @@ class ColetaScreen extends StatefulWidget {
   final ColetaViewModel? viewModel;
   final CollectionPermissionService? permissionService;
   final CollectionPreferences? preferences;
+  final DeviceHardwareService? hardwareService;
 
   const ColetaScreen({
     super.key,
     this.viewModel,
     this.permissionService,
     this.preferences,
+    this.hardwareService,
   });
 
   @override
@@ -42,6 +45,8 @@ class _ColetaScreenState extends State<ColetaScreen>
   late final ColetaViewModel _viewModel;
   late final CollectionPermissionService _permissionService;
   late final CollectionPreferences _preferences;
+  late final DeviceHardwareService _hardwareService;
+  DeviceSensorsCatalog _hardwareCatalog = DeviceSensorsCatalog.fallback();
   final Set<SensorColeta> _sensoresSelecionados = {
     SensorColeta.acelerometro,
     SensorColeta.gps,
@@ -73,6 +78,10 @@ class _ColetaScreenState extends State<ColetaScreen>
     _viewModel = widget.viewModel ?? PersistedColetaViewModel(_preferences);
     _permissionService =
         widget.permissionService ?? CollectionPermissionService();
+    _hardwareService = widget.hardwareService ??
+        (getIt.isRegistered<DeviceHardwareService>()
+            ? getIt<DeviceHardwareService>()
+            : DeviceHardwareService());
     _frequenciaGpsController = TextEditingController(text: '10');
     _intervaloMetrosController = TextEditingController(text: '20');
     _frequenciaGpsController.addListener(_persistCurrentConfiguration);
@@ -83,6 +92,8 @@ class _ColetaScreenState extends State<ColetaScreen>
 
   Future<void> _restaurarConfiguracao() async {
     try {
+      final catalog = await _hardwareService.getSensorsCatalog();
+      _hardwareCatalog = catalog;
       final configuration = await _preferences.load();
       int? defaultAccelHz;
       if (configuration == null) {
@@ -114,18 +125,61 @@ class _ColetaScreenState extends State<ColetaScreen>
       }
 
       if (!mounted) return;
+      final accelSpec = catalog.specFor(SensorColeta.acelerometro);
+      final gpsSpec = catalog.specFor(SensorColeta.gps);
+      final gyroSpec = catalog.specFor(SensorColeta.giroscopio);
+      final cameraSpec = catalog.specFor(SensorColeta.camera);
+
       if (configuration != null) {
         _restoredConfiguration = configuration;
         _sensoresSelecionados
           ..clear()
-          ..addAll(configuration.sensoresSelecionados);
-        _taxaAquisicaoHz = configuration.taxaInercialHz;
-        _frequenciaGpsController.text = configuration.taxaGpsHz.toString();
+          ..addAll(
+            configuration.sensoresSelecionados.where(
+              (s) => catalog.specFor(s).isAvailable,
+            ),
+          );
+        if (accelSpec.isAvailable) {
+          _sensoresSelecionados.add(SensorColeta.acelerometro);
+        }
+        if (gpsSpec.isAvailable) {
+          _sensoresSelecionados.add(SensorColeta.gps);
+        }
+        _taxaAquisicaoHz = accelSpec.clampFrequency(configuration.taxaInercialHz);
+        _frequenciaGpsController.text = gpsSpec
+            .clampFrequency(configuration.taxaGpsHz)
+            .toString();
         _intervaloMetrosController.text = configuration.intervaloMetros
             .toString();
-        _optionalSensorSettings = configuration.sensoresOpcionais;
-      } else if (defaultAccelHz != null && defaultAccelHz > 0) {
-        _taxaAquisicaoHz = defaultAccelHz;
+        final restoredCamera = configuration.sensoresOpcionais.camera;
+        var resolvedFacing = restoredCamera.facing;
+        if (resolvedFacing == CameraFacing.rear && !cameraSpec.hasRearCamera && cameraSpec.hasFrontCamera) {
+          resolvedFacing = CameraFacing.front;
+        } else if (resolvedFacing == CameraFacing.front && !cameraSpec.hasFrontCamera && cameraSpec.hasRearCamera) {
+          resolvedFacing = CameraFacing.rear;
+        }
+        _optionalSensorSettings = OptionalSensorSettings(
+          gyroscopeFrequencyHz: gyroSpec.clampFrequency(
+            configuration.sensoresOpcionais.gyroscopeFrequencyHz,
+          ),
+          camera: CameraCaptureSettings(
+            mediaType: restoredCamera.mediaType,
+            facing: resolvedFacing,
+            automatic: restoredCamera.automatic,
+            interval: restoredCamera.interval,
+            intervalUnit: restoredCamera.intervalUnit,
+            videoDurationSeconds: restoredCamera.videoDurationSeconds,
+          ),
+          audio: configuration.sensoresOpcionais.audio,
+        );
+      } else {
+        _taxaAquisicaoHz = accelSpec.clampFrequency(
+          defaultAccelHz != null && defaultAccelHz > 0 ? defaultAccelHz : 100,
+        );
+        _frequenciaGpsController.text = gpsSpec.clampFrequency(10).toString();
+        _optionalSensorSettings = OptionalSensorSettings(
+          gyroscopeFrequencyHz: gyroSpec.clampFrequency(100),
+        );
       }
       _restoredVehicle = vehicle;
       _lastDefaultVehicleId = defaultVehicle?.id;
@@ -211,6 +265,9 @@ class _ColetaScreenState extends State<ColetaScreen>
   }
 
   void _alternarSensor(SensorColeta sensor, bool selecionado) {
+    if (selecionado && !_hardwareCatalog.specFor(sensor).isAvailable) {
+      return;
+    }
     setState(() {
       if (selecionado) {
         _sensoresSelecionados.add(sensor);
@@ -337,7 +394,7 @@ class _ColetaScreenState extends State<ColetaScreen>
       odometroInicial: odometroInicial,
     );
     try {
-      configuracao.validarParaGravacao();
+      configuracao.validarParaGravacao(catalog: _hardwareCatalog);
     } on StateError catch (error) {
       setState(() => _erroSelecaoSensores = error.message);
       return;
@@ -501,6 +558,7 @@ class _ColetaScreenState extends State<ColetaScreen>
                         frequenciaGpsController: _frequenciaGpsController,
                         intervaloMetrosController: _intervaloMetrosController,
                         optionalSensorSettings: _optionalSensorSettings,
+                        hardwareCatalog: _hardwareCatalog,
                         onOptionalSettingsChanged: (settings) {
                           setState(() => _optionalSensorSettings = settings);
                         },

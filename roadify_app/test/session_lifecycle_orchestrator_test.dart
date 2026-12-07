@@ -88,11 +88,11 @@ void main() {
         orchestrator.didChangeAppLifecycleState(AppLifecycleState.resumed);
         await Future<void>.delayed(Duration.zero);
 
-        // Deve ter reativado o Wakelock e registrado a recuperação da interrupção
+        // Deve ter reativado o Wakelock silenciosamente e registrado a interrupção sem banner na UI
         expect(wakelockEnableCount, equals(2));
         expect(orchestrator.state.isWakelockEnabled, isTrue);
         expect(orchestrator.state.interruptionCount, equals(1));
-        expect(orchestrator.state.hasPendingInterruptionRecovery, isTrue);
+        expect(orchestrator.state.hasPendingInterruptionRecovery, isFalse);
         expect(
           orchestrator.state.lastInterruption?.duration,
           equals(const Duration(seconds: 12)),
@@ -101,10 +101,6 @@ void main() {
           orchestrator.state.lastInterruption?.wasDuringActiveSession,
           isTrue,
         );
-
-        // Confirma recuperação
-        orchestrator.acknowledgeInterruptionRecovery();
-        expect(orchestrator.state.hasPendingInterruptionRecovery, isFalse);
 
         // Finaliza ensaio -> desativa Wakelock
         await orchestrator.endSession();
@@ -115,7 +111,7 @@ void main() {
     );
 
     testWidgets(
-      'RoadifyApp exibe banner de recuperação quando sessão ativa sofre interrupção',
+      'RoadifyApp não exibe notificação interna de wakelock/interrupção ao retomar sessão',
       (tester) async {
         var now = DateTime(2026, 10, 29, 14, 10, 0);
         final orchestrator = SessionLifecycleOrchestrator(
@@ -137,17 +133,10 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.textContaining('Sessão retomada após interrupção (5s)'),
-          findsOneWidget,
-        );
-
-        await tester.tap(find.text('OK'));
-        await tester.pumpAndSettle();
-
-        expect(
           find.textContaining('Sessão retomada após interrupção'),
           findsNothing,
         );
+        expect(find.textContaining('Wakelock ativo'), findsNothing);
       },
     );
   });
