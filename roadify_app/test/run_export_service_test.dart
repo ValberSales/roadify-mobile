@@ -242,13 +242,19 @@ void main() {
           return null;
         }
 
-        // 1. Pasta separada e compatível com roadify_backend-master
+        // 1. Pasta separada e compatível com roadify_backend-master (.txt com ';' e formato '%d-%m-%Y %H:%M:%S:%f')
         final accEntry = findEntry('/importacao_plataforma_web/acc.txt');
         final gpsEntry = findEntry('/importacao_plataforma_web/gps.txt');
+        final gyroEntryWeb = findEntry('/importacao_plataforma_web/gyro.txt');
         final configEntry = findEntry('/importacao_plataforma_web/config.txt');
         expect(accEntry, isNotNull);
         expect(gpsEntry, isNotNull);
+        expect(gyroEntryWeb, isNotNull);
         expect(configEntry, isNotNull);
+
+        final gyroWeb = utf8.decode(gyroEntryWeb!.content as List<int>);
+        expect(gyroWeb.trim().split('\n')[0].trim(), equals('x;y;z;date'));
+        expect(gyroWeb, contains('0.01100000;-0.02200000;0.03300000;01-07-2026 10:00:01:000001'));
 
         final accWeb = utf8.decode(accEntry!.content as List<int>);
         final accLines = accWeb.trim().split('\n');

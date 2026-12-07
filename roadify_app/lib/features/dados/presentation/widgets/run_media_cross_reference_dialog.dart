@@ -131,7 +131,7 @@ class RunMediaCrossReferenceDialog extends StatelessWidget {
                 icon: Icons.schedule_rounded,
                 title: l10n.text('captureDatetimeLabel'),
                 lines: [
-                  'Local: $dateTimeLabel',
+                  l10n.text('localDatetimeLine').replaceAll('{dt}', dateTimeLabel),
                   'UTC: ${item.capturedAt.toUtc().toIso8601String()}',
                 ],
               ),
@@ -142,20 +142,42 @@ class RunMediaCrossReferenceDialog extends StatelessWidget {
                 title: l10n.text('gpsAtPointLabel'),
                 lines: [
                   if (item.hasCoordinates)
-                    'Coordenadas: ${item.latitude!.toStringAsFixed(6)}, ${item.longitude!.toStringAsFixed(6)}'
+                    l10n.text('coordinatesLine').replaceAll(
+                          '{coords}',
+                          '${item.latitude!.toStringAsFixed(6)}, ${item.longitude!.toStringAsFixed(6)}',
+                        )
                   else
                     l10n.text('gpsUnavailable'),
                   if (gps?.speedMetersPerSecond != null ||
                       media.speedMetersPerSecond != null)
-                    'Velocidade: ${(((media.speedMetersPerSecond ?? gps?.speedMetersPerSecond) ?? 0) * 3.6).toStringAsFixed(1)} km/h',
+                    l10n.text('speedLine').replaceAll(
+                          '{speed}',
+                          (((media.speedMetersPerSecond ?? gps?.speedMetersPerSecond) ?? 0) * 3.6)
+                              .toStringAsFixed(1),
+                        ),
                   if (gps?.altitudeMeters != null ||
                       media.altitudeMeters != null)
-                    'Altitude: ${(media.altitudeMeters ?? gps?.altitudeMeters ?? 0).toStringAsFixed(1)} m'
-                        ' • Precisão: ±${(media.accuracyMeters ?? gps?.accuracyMeters ?? 0).toStringAsFixed(1)} m',
+                    l10n
+                        .text('altitudeAccuracyLine')
+                        .replaceAll(
+                          '{alt}',
+                          (media.altitudeMeters ?? gps?.altitudeMeters ?? 0)
+                              .toStringAsFixed(1),
+                        )
+                        .replaceAll(
+                          '{acc}',
+                          (media.accuracyMeters ?? gps?.accuracyMeters ?? 0)
+                              .toStringAsFixed(1),
+                        ),
                   if (item.odometerKm != null)
-                    'Odômetro estimado: ${item.odometerKm!.toStringAsFixed(2)} km',
+                    l10n
+                        .text('estimatedOdometerLine')
+                        .replaceAll('{km}', item.odometerKm!.toStringAsFixed(2)),
                   if (gps != null)
-                    'Timestamp GPS: ${formatPreciseLocalDateTime(gps.preciseRecordedAtUtc)}',
+                    l10n.text('gpsTimestampLine').replaceAll(
+                          '{dt}',
+                          formatPreciseLocalDateTime(gps.preciseRecordedAtUtc),
+                        ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -170,11 +192,24 @@ class RunMediaCrossReferenceDialog extends StatelessWidget {
                             'Z: ${sensor.accelerometerZ.toStringAsFixed(3)} m/s²',
                         if (item.localAccelRms != null &&
                             item.localAccelPeak != null)
-                          'Janela (±1s): RMS ${item.localAccelRms!.toStringAsFixed(3)} m/s² • '
-                              'Pico ${item.localAccelPeak!.toStringAsFixed(3)} m/s²',
-                        'Timestamp amostra: ${formatPreciseLocalDateTime(sensor.preciseRecordedAtUtc)}',
+                          l10n
+                              .text('accelWindowLine')
+                              .replaceAll(
+                                '{rms}',
+                                item.localAccelRms!.toStringAsFixed(3),
+                              )
+                              .replaceAll(
+                                '{peak}',
+                                item.localAccelPeak!.toStringAsFixed(3),
+                              ),
+                        l10n.text('sampleTimestampLine').replaceAll(
+                              '{dt}',
+                              formatPreciseLocalDateTime(
+                                sensor.preciseRecordedAtUtc,
+                              ),
+                            ),
                       ]
-                    : ['Nenhuma leitura de acelerômetro associada a este instante.'],
+                    : [l10n.text('noAccelAtInstant')],
               ),
               const SizedBox(height: 8),
 
@@ -186,9 +221,15 @@ class RunMediaCrossReferenceDialog extends StatelessWidget {
                         'X: ${sensor.gyroscopeX!.toStringAsFixed(4)} rad/s • '
                             'Y: ${sensor.gyroscopeY!.toStringAsFixed(4)} rad/s • '
                             'Z: ${sensor.gyroscopeZ!.toStringAsFixed(4)} rad/s',
-                        'Timestamp giroscópio: ${formatPreciseLocalDateTime(sensor.preciseGyroRecordedAtUtc ?? sensor.preciseRecordedAtUtc)}',
+                        l10n.text('gyroTimestampLine').replaceAll(
+                              '{dt}',
+                              formatPreciseLocalDateTime(
+                                sensor.preciseGyroRecordedAtUtc ??
+                                    sensor.preciseRecordedAtUtc,
+                              ),
+                            ),
                       ]
-                    : ['Giroscópio não gravado neste ponto.'],
+                    : [l10n.text('noGyroAtInstant')],
               ),
             ],
           ),
@@ -228,7 +269,7 @@ class _InlineMediaPlayerState extends State<_InlineMediaPlayer> {
     super.initState();
     final file = File(widget.filePath);
     if (!file.existsSync()) {
-      _error = 'Arquivo de mídia não encontrado no dispositivo.';
+      _error = const _MissingMediaFileError();
       return;
     }
     try {
@@ -273,8 +314,12 @@ class _InlineMediaPlayerState extends State<_InlineMediaPlayer> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     if (_error != null) {
+      final errorMsg = _error is _MissingMediaFileError
+          ? l10n.text('mediaFileNotFound')
+          : '$_error';
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
@@ -292,7 +337,7 @@ class _InlineMediaPlayerState extends State<_InlineMediaPlayer> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                '$_error',
+                errorMsg,
                 style: context.typography.bodySmall,
               ),
             ),
@@ -373,7 +418,9 @@ class _InlineMediaPlayerState extends State<_InlineMediaPlayer> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    isPlaying ? 'Reproduzindo áudio...' : 'Reproduzir áudio',
+                    isPlaying
+                        ? AppLocalizations.of(context).text('playingAudio')
+                        : AppLocalizations.of(context).text('playAudio'),
                     style: context.typography.labelLarge,
                   ),
                 ],
@@ -384,6 +431,10 @@ class _InlineMediaPlayerState extends State<_InlineMediaPlayer> {
       ),
     );
   }
+}
+
+class _MissingMediaFileError {
+  const _MissingMediaFileError();
 }
 
 class _CrossRefCard extends StatelessWidget {

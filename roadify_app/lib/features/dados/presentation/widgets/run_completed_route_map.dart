@@ -301,10 +301,16 @@ class _RunCompletedRouteMapState extends State<RunCompletedRouteMap> {
                             children: [
                               Text(
                                 item.mediaType == 'video'
-                                    ? 'Vídeo #${item.record.id}'
+                                    ? l10n
+                                        .text('videoItemNumber')
+                                        .replaceAll('{id}', '${item.record.id}')
                                     : item.mediaType == 'audio'
-                                    ? 'Áudio #${item.record.id}'
-                                    : 'Foto #${item.record.id}',
+                                    ? l10n
+                                        .text('audioItemNumber')
+                                        .replaceAll('{id}', '${item.record.id}')
+                                    : l10n
+                                        .text('photoItemNumber')
+                                        .replaceAll('{id}', '${item.record.id}'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -320,7 +326,9 @@ class _RunCompletedRouteMapState extends State<RunCompletedRouteMap> {
                                 ),
                               ),
                               Text(
-                                item.hasCoordinates ? 'GPS OK' : 'Sem GPS',
+                                item.hasCoordinates
+                                    ? l10n.text('gpsOkShort')
+                                    : l10n.text('noGpsShort'),
                                 style: TextStyle(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w700,

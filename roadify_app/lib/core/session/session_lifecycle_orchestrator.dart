@@ -125,13 +125,11 @@ class SessionLifecycleState {
   static const Object _sentinel = Object();
 }
 
-/// Orquestrador Global de Lifecycle, Permissões e Wakelock (SP2-01 — Épico Home & Core).
+/// Orquestrador Global de Lifecycle, Permissões e Wakelock.
 ///
-/// Responsabilidades:
-/// 1. Solicitação transparente de permissões críticas (Location, Sensors, Camera) no primeiro uso.
-/// 2. Manutenção ininterrupta da tela ativa durante ensaios via `wakelock_plus`.
-/// 3. Monitoramento de `AppLifecycleState` e recuperação automática de interrupções
-///    (chamadas recebidas, bloqueio temporário ou minimização do app).
+/// Gerencia permissões iniciais em runtime e reativa o `WakelockPlus` da tela
+/// silenciosamente ao retomar o app durante uma coleta em andamento. O wakelock
+/// de CPU em segundo plano é mantido por [BackgroundRecordingService].
 class SessionLifecycleOrchestrator extends ChangeNotifier
     with WidgetsBindingObserver {
   static const String firstUsePreferencesKey =

@@ -831,8 +831,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted || savedPath == null) return;
       SnackbarHelper.showSuccess(
         context,
-        message:
-            'Especificações (${format.extension.toUpperCase()}) de "${run.title}" salvas.',
+        message: AppLocalizations.of(context)
+            .text('sensorSpecsSavedToast')
+            .replaceAll('{format}', format.extension.toUpperCase())
+            .replaceAll('{title}', run.title),
       );
     } catch (e) {
       if (!mounted) return;

@@ -23,15 +23,18 @@ import UserNotifications
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
-  private func registerNotificationCategory() {
+  private func registerNotificationCategory(
+    returnLabel: String = "Retornar ao app",
+    stopLabel: String = "Parar coleta"
+  ) {
     let returnAction = UNNotificationAction(
       identifier: "RETURN_TO_APP",
-      title: "Retornar ao app",
+      title: returnLabel,
       options: [.foreground]
     )
     let stopAction = UNNotificationAction(
       identifier: "STOP_RECORDING",
-      title: "Parar coleta",
+      title: stopLabel,
       options: [.destructive, .foreground]
     )
     let category = UNNotificationCategory(
@@ -89,10 +92,18 @@ import UserNotifications
           let title = args?["title"] as? String ?? "Coleta"
           let elapsedSeconds = (args?["elapsedSeconds"] as? NSNumber)?.intValue ?? 0
           let distanceKm = (args?["distanceKm"] as? NSNumber)?.doubleValue ?? 0.0
+          let activePrefix = args?["activePrefix"] as? String ?? "Coleta ativa"
+          let elapsedPrefix = args?["elapsedPrefix"] as? String ?? "Tempo decorrido"
+          if let returnLabel = args?["returnLabel"] as? String,
+             let stopLabel = args?["stopLabel"] as? String {
+            self.registerNotificationCategory(returnLabel: returnLabel, stopLabel: stopLabel)
+          }
           self.postOrUpdateLiveNotification(
             title: title,
             elapsedSeconds: elapsedSeconds,
-            distanceKm: distanceKm
+            distanceKm: distanceKm,
+            activePrefix: activePrefix,
+            elapsedPrefix: elapsedPrefix
           )
           result(true)
         case "stopForegroundRecording":
@@ -118,7 +129,9 @@ import UserNotifications
   private func postOrUpdateLiveNotification(
     title: String,
     elapsedSeconds: Int,
-    distanceKm: Double
+    distanceKm: Double,
+    activePrefix: String = "Coleta ativa",
+    elapsedPrefix: String = "Tempo decorrido"
   ) {
     let h = elapsedSeconds / 3600
     let m = (elapsedSeconds % 3600) / 60
@@ -127,8 +140,8 @@ import UserNotifications
     let formattedKm = String(format: "%.2f", distanceKm).replacingOccurrences(of: ".", with: ",")
 
     let content = UNMutableNotificationContent()
-    content.title = "Coleta ativa • \(title)"
-    content.body = "Tempo decorrido: \(formattedTime) • \(formattedKm) km"
+    content.title = "\(activePrefix) • \(title)"
+    content.body = "\(elapsedPrefix): \(formattedTime) • \(formattedKm) km"
     content.categoryIdentifier = liveCategoryId
 
     let request = UNNotificationRequest(

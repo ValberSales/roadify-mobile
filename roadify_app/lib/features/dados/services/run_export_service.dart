@@ -105,11 +105,12 @@ class RunExportService {
       final vehicleLabel = await _resolveVehicleLabel(run.vehicleId);
       final sensorSpecs = SensorSpecsSerializer.fromRunFallback(run);
 
-      // 1. Pasta importacao_plataforma_web/ (compatível com roadify_backend-master)
+      // 1. Pasta importacao_plataforma_web/ (formato .txt com ';' exigido pelo backend Web)
       final webDir = Directory(p.join(workDir.path, 'importacao_plataforma_web'));
       await webDir.create(recursive: true);
       final webAccFile = File(p.join(webDir.path, 'acc.txt'));
       final webGpsFile = File(p.join(webDir.path, 'gps.txt'));
+      final webGyroFile = File(p.join(webDir.path, 'gyro.txt'));
       final webConfigFile = File(p.join(webDir.path, 'config.txt'));
 
       // 2. Pasta dados_completos/
@@ -122,15 +123,20 @@ class RunExportService {
       final mediaCsv = File(p.join(fullDir.path, 'media.csv'));
       final jsonFile = File(p.join(fullDir.path, 'run.json'));
 
-      final chartSamples = await _writeSensorFiles(
+      final sensorWrite = await _writeSensorFiles(
         sensorCsv: sensorCsv,
         accelCsv: accelCsv,
         gyroCsv: gyroCsv,
         webAccTxt: webAccFile,
+        webGyroTxt: webGyroFile,
         runId: runId,
         onRows: rowsWritten,
       );
+      final chartSamples = sensorWrite.chartSamples;
       entries.add(_ZipEntry(webAccFile.path, '$rootName/importacao_plataforma_web/acc.txt'));
+      if (sensorWrite.hasGyroSamples) {
+        entries.add(_ZipEntry(webGyroFile.path, '$rootName/importacao_plataforma_web/gyro.txt'));
+      }
       entries.add(_ZipEntry(sensorCsv.path, '$rootName/dados_completos/sensor_readings.csv'));
       entries.add(_ZipEntry(accelCsv.path, '$rootName/dados_completos/accelerometer.csv'));
       entries.add(_ZipEntry(gyroCsv.path, '$rootName/dados_completos/gyroscope.csv'));
@@ -265,11 +271,12 @@ class RunExportService {
     }
   }
 
-  Future<List<SensorReading>> _writeSensorFiles({
+  Future<({List<SensorReading> chartSamples, bool hasGyroSamples})> _writeSensorFiles({
     required File sensorCsv,
     required File accelCsv,
     required File gyroCsv,
     required File webAccTxt,
+    required File webGyroTxt,
     required int runId,
     required void Function(int) onRows,
   }) async {
@@ -277,7 +284,9 @@ class RunExportService {
     final accelSink = accelCsv.openWrite();
     final gyroSink = gyroCsv.openWrite();
     final webAccSink = webAccTxt.openWrite();
+    final webGyroSink = webGyroTxt.openWrite();
     final chartSamples = <SensorReading>[];
+    var hasGyroSamples = false;
 
     try {
       sensorSink.writeln(
@@ -286,8 +295,9 @@ class RunExportService {
       );
       accelSink.writeln('datetime_local,timestamp_utc,x,y,z');
       gyroSink.writeln('datetime_local,timestamp_utc,x,y,z');
-      // Formato exato esperado pelo backend Roadify Web (roadify_backend-master)
+      // O backend Roadify Web exige nomes contendo 'acc'/'gps'/'config' e separador ';'.
       webAccSink.writeln('x;y;z;date');
+      webGyroSink.writeln('x;y;z;date');
 
       var lastId = 0;
       while (true) {
@@ -304,6 +314,7 @@ class RunExportService {
         final accelBuf = StringBuffer();
         final gyroBuf = StringBuffer();
         final webAccBuf = StringBuffer();
+        final webGyroBuf = StringBuffer();
 
         for (final r in rows) {
           final utc = r.preciseRecordedAtUtc;
@@ -315,6 +326,8 @@ class RunExportService {
           final gyroIsoUtc = gyroUtc?.toIso8601String() ?? '';
           final gyroLocalDt =
               gyroUtc != null ? formatPreciseLocalDateTime(gyroUtc) : '';
+          final gyroWebDate =
+              gyroUtc != null ? _formatWebBackendDate(gyroUtc) : webDate;
 
           sensorBuf
             ..write(localDt)
@@ -361,6 +374,7 @@ class RunExportService {
             ..write('\n');
 
           if (r.gyroscopeX != null && r.gyroscopeY != null && r.gyroscopeZ != null) {
+            hasGyroSamples = true;
             gyroBuf
               ..write(gyroLocalDt)
               ..write(',')
@@ -371,6 +385,16 @@ class RunExportService {
               ..write(r.gyroscopeY)
               ..write(',')
               ..write(r.gyroscopeZ)
+              ..write('\n');
+
+            webGyroBuf
+              ..write(r.gyroscopeX!.toStringAsFixed(8))
+              ..write(';')
+              ..write(r.gyroscopeY!.toStringAsFixed(8))
+              ..write(';')
+              ..write(r.gyroscopeZ!.toStringAsFixed(8))
+              ..write(';')
+              ..write(gyroWebDate)
               ..write('\n');
           }
 
@@ -383,6 +407,7 @@ class RunExportService {
         accelSink.write(accelBuf);
         gyroSink.write(gyroBuf);
         webAccSink.write(webAccBuf);
+        webGyroSink.write(webGyroBuf);
         lastId = rows.last.id;
         onRows(rows.length);
         if (rows.length < _pageSize) break;
@@ -392,8 +417,9 @@ class RunExportService {
       await accelSink.close();
       await gyroSink.close();
       await webAccSink.close();
+      await webGyroSink.close();
     }
-    return chartSamples;
+    return (chartSamples: chartSamples, hasGyroSamples: hasGyroSamples);
   }
 
   Future<void> _writeGpsFiles({
@@ -644,10 +670,12 @@ class RunExportService {
    - Funciona 100% offline com mapa interativo da rota, pins de mídias,
      gráfico triaxial do acelerômetro e especificações dos sensores.
 
-2. Importação na Plataforma Web Roadify (roadify_backend):
-   - Utilize os arquivos da pasta "importacao_plataforma_web/":
-       * acc.txt    -> arquivo de aceleração (separador ';', colunas x;y;z;date)
-       * gps.txt    -> arquivo de GPS (separador ';', colunas lat;lon;kmh;date)
+2. Importação na Plataforma Web Roadify:
+   - Utilize os arquivos .txt (formato oficial esperado pelo servidor web,
+     delimitados por ';' e decimal com '.') na pasta "importacao_plataforma_web/":
+       * acc.txt    -> arquivo de aceleração (x;y;z;date)
+       * gps.txt    -> arquivo de GPS (lat;lon;kmh;date)
+       * gyro.txt   -> arquivo de giroscópio (x;y;z;date), quando gravado
        * config.txt -> metadados de coleta/veículo (separador ';')
 
 3. Especificações dos Sensores Utilizados:

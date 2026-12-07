@@ -1,21 +1,21 @@
-# Roadify Mobile — v1.0.0
+# Roadify Mobile — v1.1.0
 
 <div align="center">
 
-[![Release](https://img.shields.io/badge/Release-v1.0.0-134E3F?logo=github&logoColor=white)](https://github.com/ValberSales/roadify-mobile/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-134E3F?logo=github&logoColor=white)](https://github.com/ValberSales/roadify-mobile/releases/tag/v1.1.0)
 [![Flutter](https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Dart](https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart&logoColor=white)](https://dart.dev)
 [![Platforms](https://img.shields.io/badge/Platforms-Android%20%7C%20iOS-brightgreen)](#-como-executar-o-projeto)
-[![Database](https://img.shields.io/badge/Local%20DB-Drift%20(SQLite)-orange)](#-arquitetura-do-projeto)
-[![i18n](https://img.shields.io/badge/Idiomas-PT%20%7C%20EN%20%7C%20ES-65A30D)](#-funcionalidades-da-versão-10)
+[![Database](https://img.shields.io/badge/Local%20DB-Drift%20v4%20(SQLite)-orange)](#-arquitetura-do-projeto)
+[![Maps](https://img.shields.io/badge/Maps-OpenStreetMap-7EBC6F)](#-funcionalidades-da-versão-110)
+[![i18n](https://img.shields.io/badge/Idiomas-PT%20%7C%20EN%20%7C%20ES-65A30D)](#-funcionalidades-da-versão-110)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](#-licença)
 
 **Coletor Móvel Standalone de Dados Inerciais, GPS e Mídia para Triagem de Pavimentos Asfálticos**
 
-[Download v1.0](#-download-android-apk--v100) •
+[Download v1.1.0](#-download-android-apk--v110) •
 [Visão Geral](#-visão-geral) •
-[Funcionalidades](#-funcionalidades-da-versão-10) •
-[Design System](#-design-system--ergonomia) •
+[Funcionalidades](#-funcionalidades-da-versão-110) •
 [Arquitetura](#-arquitetura-do-projeto) •
 [Exportação ZIP](#-especificação-do-pacote-exportado-zip) •
 [Como Executar](#-como-executar-o-projeto)
@@ -24,145 +24,121 @@
 
 ---
 
-## 📦 Download (Android APK — v1.0.0)
+## 📦 Download (Android APK — v1.1.0)
 
-A versão **1.0.0** está disponível para instalação direta em dispositivos Android na aba de **Releases** do repositório:
+A versão **1.1.0** está disponível para instalação direta em dispositivos Android na aba de **Releases** do repositório:
 
-* ⬇️ **[Baixar Roadify Mobile v1.0.0 (APK)](https://github.com/ValberSales/roadify-mobile/releases/tag/v1.0.0)** — acesse os *Assets* da release `v1.0.0` e faça o download do arquivo `roadify-mobile-v1.0.0.apk`.
+* ⬇️ **[Baixar Roadify Mobile v1.1.0 (APK)](https://github.com/ValberSales/roadify-mobile/releases/tag/v1.1.0)** — acesse os *Assets* da release `v1.1.0` e faça o download do arquivo `roadify-mobile-v1.1.0.apk`.
 
 ---
 
 ## 📌 Visão Geral
 
-O **Roadify Mobile** é uma aplicação móvel **100% standalone (offline-first)** desenvolvida em Flutter para monitoramento e triagem preventiva de pavimentos asfálticos. Acoplado ao suporte veicular no para-brisa ou painel, o smartphone atua como uma estação portátil de aquisição inercial, georreferenciamento e registro multimídia, gravando todos os ensaios localmente em SQLite (Drift) e permitindo a exportação estruturada em pacotes `.zip` prontos para análise externa.
+O **Roadify Mobile** é uma aplicação móvel **100% standalone (offline-first)** desenvolvida em Flutter para monitoramento e triagem preventiva de pavimentos asfálticos. Acoplado ao suporte veicular no para-brisa ou painel, o smartphone atua como uma estação portátil de aquisição inercial, georreferenciamento via OpenStreetMap e registro multimídia, gravando todos os ensaios localmente em SQLite (Drift) com timestamps em precisão sub-segundo e exportando pacotes `.zip` completos com relatório HTML 100% offline e pasta dedicada para importação no portal web Roadify.
 
 ---
 
-## ⚡ Funcionalidades da Versão 1.0
+## ⚡ Funcionalidades da Versão 1.1.0
 
 ### 1. 🏠 Tela Inicial (`HomeScreen`)
-* **Card "Iniciar Nova Vistoria":** exibe automaticamente o **último veículo utilizado** e permite abrir o modal de seleção ou cadastro rápido de veículos com um toque.
-* **Saúde do Dispositivo em Tempo Real:** monitoramento de **Bateria** (com alerta visual quando abaixo do limite seguro de 20%) e **Sinal GPS** (classificação *Forte / Médio / Fraco* com raio de incerteza em metros).
-* **Diagnóstico de Armazenamento:** estimativa de espaço ocupado localmente e contagem total de ensaios salvos no aparelho.
-* **Últimas 3 Coletas:** exibe as 3 gravações mais recentes; ao tocar em qualquer card, abre diretamente o **modal de detalhes completo da coleta** com opção de exportação em ZIP.
-* **Alternância Rápida de Tema:** botão dedicado no topo para alternar entre Modo Claro e Modo Escuro.
+* **Card "Iniciar Nova Vistoria":** exibe automaticamente o **último veículo utilizado** e permite selecionar ou cadastrar veículos rapidamente.
+* **Saúde do Dispositivo em Tempo Real:** monitoramento de **Bateria** (com alerta abaixo de 20%) e **Sinal GPS** (*Forte / Médio / Fraco* com raio de incerteza em metros).
+* **Armazenamento Real do Aparelho:** leitura nativa (`StatFs` no Android / atributos do sistema de arquivos no iOS) exibindo espaço utilizado/total, espaço disponível e contagem real de coletas gravadas no SQLite.
+* **Últimas 3 Coletas:** acesso rápido aos detalhes completos (incluindo mapa, pins de mídia e especificações exportáveis).
 
-### 2. 🧭 Configuração de Coleta & Gestão de Veículos (`ColetaScreen` + `Veiculos`)
-* **Identificação do Ensaio:** trecho, identificador pré-preenchido com data/hora, seleção de veículo cadastrado e odômetro inicial editável.
-* **Sensores Obrigatórios:**
-  * **Acelerômetro:** presets rápidos (100 a 500 Hz) ou frequência customizada (50–500 Hz).
-  * **GPS:** presets rápidos (1, 2, 5, 10 Hz) ou frequência customizada + filtro de **distância mínima em metros** entre pontos gravados.
-* **Sensores Complementares Opcionais:**
-  * **Giroscópio:** 50–500 Hz.
-  * **Câmera:** fotos, vídeos ou ambos; câmera traseira ou frontal; duração máxima de vídeo (1–120 s); disparo manual ou automático por tempo/distância.
-  * **Áudio:** gravação de voz manual ou automática por tempo/distância com duração configurável (1–300 s).
-* **Etapa de Orientação e Nivelamento Pré-Gravação:** registro da orientação (vertical/horizontal), postura (em pé/deitado) e calibração da tara angular antes de iniciar a pista.
-* **Gestão Completa de Veículos:** cadastro, edição, exclusão e definição de veículo padrão com validação de placa (padrão antigo `ABC-1234` e Mercosul `ABC1D23`), ano, tração e quilometragem padrão.
+### 2. 🧭 Configuração de Coleta & Hardware Real (`ColetaScreen` + `Veiculos`)
+* **Descoberta Nativa de Hardware (`DeviceHardwareService`):** consulta em runtime os sensores reais presentes no smartphone (`SensorManager` / `LocationManager` / `CameraManager` / `AudioManager` no Android e `CoreMotion` / `CoreLocation` / `AVFoundation` no iOS).
+* **Bloqueio de Hardware Indisponível e Limites Reais:** desabilita automaticamente sensores ausentes no aparelho (giroscópio, câmera traseira/frontal ou microfone) e bloqueia seleção ou entrada manual de frequências fora dos limites mínimo/máximo reais do hardware.
+* **Etapa de Orientação e Nivelamento Pré-Gravação:** registro de orientação, postura e tara angular persistida.
+* **Gestão Completa de Veículos:** cadastro, edição, exclusão, veículo padrão e validação de placa (antiga e Mercosul).
 
-### 3. ⏱️ Cockpit HUD de Coleta em Andamento (`GravacaoScreen`)
-* **Telemetria Fixa no Topo:** cronômetro com décimos de segundo, velocímetro GPS (`km/h`), distância percorrida (`km`), indicador de estado (`GRAVANDO` / `PREPARANDO` / `PAUSADA`) e botão de informações completas da coleta.
-* **Aquisição de Alta Frequência em Isolate (`SensorSamplingIsolate`):** desacopla a leitura de acelerômetro/giroscópio da thread de UI e grava em lotes transacionais (*batch insert*) no Drift/SQLite, com *Wakelock* ativo e proteção contra interrupção inesperada de sessão (`SessionLifecycleOrchestrator`).
-* **Osciloscópio ao Vivo (Janela de 1 Minuto):** gráfico contínuo de 60 segundos (`600` amostras a `10 Hz`) para os eixos X, Y e Z, além de monitoramento em tempo real de **RAM do processo** e **variação de bateria**.
-* **Dock Flutuante Inferior (Pill Dock):** barra translúcida flutuante no estilo da navegação do app concentrando os controles de **Foto**, **Vídeo**, **Áudio** e **Finalizar Coleta** (com resumo detalhado antes de salvar).
-* **Galeria de Mídias da Sessão:** visualização rápida de fotos e reprodução integrada de vídeos (`video_player`) e áudios (`just_audio`) capturados durante a coleta.
+### 3. ⏱️ Gravação em Pista, Segundo Plano & Live Notification (`GravacaoScreen`)
+* **Telemetria em Tempo Real + Mapa OpenStreetMap (`flutter_map`):** cronômetro, velocímetro GPS, distância percorrida, osciloscópio contínuo de 60 s, consumo de RAM/bateria e traçado ao vivo do percurso sobre OpenStreetMap.
+* **Execução Persistente em Segundo Plano:** serviço nativo em primeiro plano (`RecordingForegroundService` no Android com `FOREGROUND_SERVICE_LOCATION` e `PowerManager.PARTIAL_WAKE_LOCK`; suporte a localização em segundo plano no iOS) mantém sensores e GPS ativos mesmo com a tela bloqueada ou o app minimizado.
+* **Live Notification Interativa:** notificação persistente exibindo o tempo decorrido ao vivo, distância acumulada, botão **"Retornar ao app"** e botão **"Parar coleta"** (que finaliza e persiste o ensaio no banco local sem necessidade de alertas internos de wakelock na UI).
+* **Isolate Dedicado & Timestamps Sub-segundo (Drift Schema v4):** gravação transacional em lotes (`SensorSamplingIsolate`) preservando `recordedAtMicros` e `recordedAtIso` para acelerômetro, giroscópio, GPS e mídias (com odômetro, altitude, velocidade e precisão associados).
+* **Persistência Automática de Especificações:** ao encerrar o ensaio, salva o snapshot completo dos sensores utilizados no banco (`sensorSpecsJson`) e nos arquivos locais `sensor_specs.{json,csv,txt}`.
 
 ### 4. 🎯 Sensores & Nível Bolha (`SensoresScreen`)
-* **Aba Nível Bolha:** modos **Automático**, **Circular 2D** (mesa/horizontal) e **Tubular em T** (suporte veicular/vertical), tolerância de nivelamento $\le 0,5^\circ$ e calibração de tara angular persistida entre sessões.
-* **Aba Sinais ao Vivo:** osciloscópios contínuos com **janela de 1 minuto (`60s`)** para **Acelerômetro Triaxial (`m/s²`)**, **Giroscópio Triaxial (`rad/s`)**, **Inclinação Compensada (Roll/Pitch)**, card de **GPS & Cinemática em Tempo Real** e **Referência de Tara Angular**.
+* **Aba Nível Bolha:** modos **Automático**, **Circular 2D** e **Tubular em T** com tolerância $\le 0{,}5^\circ$ e calibração persistida.
+* **Aba Sensores (Catálogo + Modal Expandido):** lista todos os sensores necessários ao app disponíveis no aparelho em cards organizados com faixa suportada, frequência recomendada e prévia ao vivo; ao expandir em modal (`SensorDetailModalSheet`), exibe modelo/fabricante, descrição detalhada (para que serve, o que faz, como utilizar), limites permitidos, frequências mínima/máxima/recomendada com justificativa técnica, saída nos arquivos, permissões e sinal ao vivo nas configurações padrão (osciloscópios, mini-mapa OSM do GPS, prévia da câmera e teste de decibéis do microfone).
 
-### 5. 📁 Gravações e Exportação ZIP (`DadosScreen`)
-* Listagem reativa das coletas gravadas com **busca** (por nome, data ou rodovia), **ordenação** (data de criação, quilometragem, ordem alfabética ou tamanho) e atualização por gesto (*pull-to-refresh*).
-* **Modal de Detalhes do Ensaio (`RunDetailsBottomSheet`):** odômetro inicial/final, distância percorrida, coordenadas GPS inicial e final, contagem de amostras inerciais, pontos GPS, fotos/vídeos, veículo, aparelho e bateria inicial.
-* **Exportação ZIP em Isolate (`RunExportService`):** gera o arquivo `.zip` em segundo plano com barra de progresso e salva no local escolhido pelo usuário via seletor nativo (`flutter_file_dialog`).
+### 5. 📁 Gravações Finalizadas, Cruzamento de Dados e Exportação (`DadosScreen`)
+* **Mapa OSM da Rota Concluída + Pins de Mídia (`RunCompletedRouteMap`):** exibe o traçado completo do ensaio com pins diferenciados para fotos (com miniatura), vídeos e áudios.
+* **Inspeção Cruzada (`RunMediaCrossReferenceDialog`):** ao tocar em um pin no mapa ou na faixa inferior, abre a mídia (foto, player de vídeo ou player de áudio) acompanhada de data/hora completa (`dd/MM/yyyy HH:mm:ss.SSS` + UTC), GPS, velocidade, altitude, odômetro, leituras do acelerômetro (incluindo RMS e pico na janela de $\pm 1\,\text{s}$) e giroscópio do instante.
+* **Visualização e Exportação de Especificações dos Sensores:** visualização inline e exportação individual em **CSV**, **TXT** ou **JSON**.
 
 ### 6. ⚙️ Configurações & Internacionalização (`ConfigScreen` + `l10n`)
-* Seletor de tema em tempo real: **Claro**, **Escuro** ou **Sistema**.
-* Acesso direto à **Gestão de Veículos** e configuração da **Taxa Padrão do Acelerômetro**.
-* **Internacionalização completa em 3 idiomas** com troca instantânea sem reiniciar o app:
-  * 🇧🇷 Português (`pt`)
-  * 🇺🇸 English (`en`)
-  * 🇪🇸 Español (`es`)
-
----
-
-## 🎨 Design System & Ergonomia
-
-* ☀️ **Modo Claro (Daylight High-Contrast):** fundo branco/cinza suave (`#F8FAFC`), tipografia `GoogleFonts.inter` e identidade em **Verde Floresta** (`#134E3F`) com acentos em **Verde Limão** (`#A3E635`).
-* 🌙 **Modo Escuro (Condução Noturna):** superfície escura (`#09120F` / `#111E1A`) com acentos de alto contraste em verde-limão e selo da marca em verde floresta com borda iluminada.
-* 💊 **Pill-Shaped Floating Dock:** barra flutuante translúcida (*frosted glass* com `BackdropFilter`) utilizada tanto na navegação principal quanto nos controles de ação da tela de gravação.
+* Tema **Claro**, **Escuro** ou **Sistema**, veículo padrão e taxa padrão do acelerômetro.
+* **Internacionalização completa em 3 idiomas** (Português `pt`, English `en` e Español `es`) com troca instantânea sem reiniciar o app, cobrindo todas as telas, catálogos técnicos e botões da notificação persistente.
 
 ---
 
 ## 🏗️ Arquitetura do Projeto
 
-O aplicativo utiliza arquitetura **MVVM Feature-First** com injeção de dependências via `GetIt` e banco local reativo via **Drift (SQLite)**:
+Arquitetura **MVVM Feature-First** com injeção de dependências via `GetIt`, banco local reativo **Drift (SQLite v4)** e integração nativa via `MethodChannel` (`device_hardware` e `background_recording`):
 
 ```text
 roadify_app/lib/
 ├── core/
-│   ├── database/                 # AppDatabase, DAOs (RunDao, VehicleDao), Tables e Migrations
+│   ├── database/                 # AppDatabase (v4), DAOs, Tables, Migrations e TimestampExtensions
+│   ├── device/                   # DeviceHardwareService (catálogo de sensores + armazenamento real)
 │   ├── di/                       # Registro de dependências (GetIt)
-│   ├── l10n/                     # LocaleController (persistência e troca de idioma)
-│   ├── navigation/               # PillDockScaffold (barra flutuante principal)
-│   ├── session/                  # SessionLifecycleOrchestrator (recuperação de sessão)
+│   ├── l10n/                     # LocaleController (pt / en / es)
+│   ├── maps/                     # Camada padrão OpenStreetMap + provedor offline de testes
+│   ├── navigation/               # PillDockScaffold
+│   ├── session/                  # BackgroundRecordingService e SessionLifecycleOrchestrator
 │   ├── theme/                    # FlexColorScheme, AppColors, AppDimensions, ThemeExtensions
 │   ├── utils/                    # SnackbarHelper
 │   └── widgets/                  # AppLoadingIndicator, EmptyStateWidget
 │
 ├── features/
-│   ├── home/                     # Dashboard inicial, saúde do dispositivo e últimas 3 coletas
-│   ├── coleta/                   # Configuração da coleta, permissões, preferências e orientação
-│   ├── gravacao/                 # HUD em pista, SensorSamplingIsolate, SensorTraceBuffer e mídias
-│   ├── sensores/                 # Nível Bolha (Circular 2D / Tubular T) e Sinais ao Vivo (60s)
-│   ├── dados/                    # Histórico local, modal de detalhes e RunExportService (ZIP)
-│   ├── veiculos/                 # CRUD de veículos, modal de seleção e validações
+│   ├── home/                     # HomeScreen, HomeHealthViewModel, armazenamento real e últimas 3 coletas
+│   ├── coleta/                   # ColetaScreen, limites reais por hardware, permissões e orientação
+│   ├── gravacao/                 # GravacaoScreen, mapas OSM, SensorSamplingIsolate e mídias
+│   ├── sensores/                 # Nível Bolha + catálogo Sensores + SensorDetailModalSheet
+│   ├── dados/                    # DadosScreen, mapa da rota finalizada, HTML offline e RunExportService
+│   ├── veiculos/                 # CRUD de veículos, seleção e validações
 │   └── auth_config/              # Configurações gerais (tema, idioma, veículo e taxa padrão)
 │
-├── l10n/                         # Arquivos .arb, geração flutter gen-l10n e AppLocalizationsCatalog
-└── main.dart                     # Ponto de entrada do aplicativo
-```
-
-### Fluxo de Aquisição e Exportação
-
-```mermaid
-flowchart LR
-    A["Sensores Hardware<br/>(Acelerômetro / Giroscópio 50–500 Hz)"] --> B["SensorSamplingIsolate<br/>(Buffer em Memória)"]
-    C["GPS / GNSS<br/>(1–10 Hz + filtro em metros)"] --> B
-    M["Câmera & Áudio<br/>(Foto / Vídeo / Voz)"] --> D
-    B -->|"Batch Insert Transacional"| D[("Drift / SQLite Local")]
-    D -->|"Isolate (RunExportService)"| E["CSVs + run.json + media/"]
-    E --> F["Pacote .ZIP no Dispositivo"]
+├── l10n/                         # Arquivos .arb, flutter gen-l10n e AppLocalizationsCatalog
+└── main.dart
 ```
 
 ---
 
 ## 📄 Especificação do Pacote Exportado (ZIP)
 
-Cada coleta exportada gera um arquivo `coleta_<id>_<AAAAMMDD_HHMMSS>.zip` contendo:
+Cada coleta exportada gera um arquivo `coleta_<id>_<AAAAMMDD_HHMMSS>.zip` organizado para análise humana, leitura offline no computador e upload no portal web Roadify:
 
 ```text
-coleta_12_20261119_143201/
-├── sensor_readings.csv   # Leituras inerciais paginadas (timestamp UTC, aceleração e giroscópio)
-├── gps_points.csv        # Trajetória georreferenciada (lat, lng, altitude, velocidade, rumo, precisão)
-├── media.csv             # Índice de mídias capturadas com coordenadas e caminho interno no ZIP
-├── run.json              # Metadados completos do ensaio, configuração, dispositivo e veículo
-└── media/                # Arquivos originais de foto (.jpg), vídeo (.mp4) e áudio (.m4a)
+coleta_12_20261206_143201/
+├── relatorio_ensaio.html              # Relatório interativo 100% offline (abre direto no navegador)
+├── LEIA_ME.txt                        # Guia rápido da estrutura do pacote
+├── importacao_plataforma_web/         # Arquivos oficiais para upload no portal web Roadify
+│   ├── acc.txt                        # x;y;z;date (separador ';', decimal '.', data '%d-%m-%Y %H:%M:%S:%f')
+│   ├── gps.txt                        # lat;lon;kmh;date (separador ';', decimal '.', data '%d-%m-%Y %H:%M:%S:%f')
+│   ├── gyro.txt                       # x;y;z;date (quando gravado; separador ';')
+│   └── config.txt                     # Manufacture;Model;Position;Vehicle;Mileage;Txgpsi;Txaccel
+├── especificacoes_sensores/           # Especificações técnicas completas dos sensores usados
+│   ├── sensor_specs.json
+│   ├── sensor_specs.csv
+│   └── sensor_specs.txt
+├── dados_completos/                   # Dados brutos detalhados com datetime local + UTC sub-segundo
+│   ├── run.json
+│   ├── sensor_readings.csv
+│   ├── accelerometer.csv
+│   ├── gyroscope.csv
+│   ├── gps_points.csv
+│   └── media.csv
+├── mapa_tiles/                        # Tiles PNG do mapa embutidos para uso sem internet
+└── midias/                            # Arquivos originais organizados por tipo
+    ├── fotos/
+    ├── videos/
+    └── audios/
 ```
 
-### Cabeçalhos dos arquivos CSV (UTF-8)
-
-* **`sensor_readings.csv`**
-  ```csv
-  timestamp_utc,accel_x,accel_y,accel_z,gyro_x,gyro_y,gyro_z
-  ```
-* **`gps_points.csv`**
-  ```csv
-  timestamp_utc,latitude,longitude,altitude_m,speed_mps,heading_deg,accuracy_m
-  ```
-* **`media.csv`**
-  ```csv
-  timestamp_utc,type,file_in_zip,latitude,longitude
-  ```
+> **Sobre o formato da plataforma web:** o backend do portal web Roadify exige arquivos `.txt` (`acc.txt`, `gps.txt`, `config.txt`) com delimitador `;`, ponto decimal `.` e timestamp UTC `%d-%m-%Y %H:%M:%S:%f` para o upload. Os equivalentes em `.csv` padrão ficam separados em `dados_completos/` e `especificacoes_sensores/`.
 
 ---
 
@@ -170,7 +146,7 @@ coleta_12_20261119_143201/
 
 | Integrante | Papel | Principais Contribuições |
 | :--- | :--- | :--- |
-| **Valber** | Tech Lead & Integrador | Arquitetura MVVM, Design System, `PillDockScaffold`, setup Drift, `HomeScreen` e integração geral. |
+| **Valber** | Tech Lead & Integrador | Arquitetura MVVM, Design System, `PillDockScaffold`, Drift, `HomeScreen`, serviços nativos e integração final v1.1.0. |
 | **Lucas** | Desenvolvedor Fullstack | Fluxo de `Coleta`, `GravacaoScreen`, `SensorSamplingIsolate`, captura multimídia e performance. |
 | **Allan** | Desenvolvedor Fullstack | `SensoresScreen`, Nível Bolha Digital (Circular 2D e Tubular T), tara angular e osciloscópios ao vivo. |
 | **Humberto** | Desenvolvedor Fullstack | `DadosScreen`, gestão de gravações locais, modal de detalhes e `RunExportService` (CSV/JSON/ZIP). |
@@ -203,8 +179,10 @@ coleta_12_20261119_143201/
    dart run build_runner build --delete-conflicting-outputs
    ```
 
-4. **Executar a Aplicação:**
+4. **Executar e Validar:**
    ```bash
+   flutter analyze
+   flutter test
    flutter run
    ```
 
@@ -215,22 +193,9 @@ coleta_12_20261119_143201/
 
 ---
 
-## 🧪 Qualidade de Código e Testes
-
-A versão **1.0.0** conta com análise estática limpa (`0` erros/avisos) e **69 testes unitários e de widget** cobrindo banco de dados, buffers, isolamento de amostragem, telas, navegação, responsividade e internacionalização:
-
-```bash
-flutter analyze
-flutter test
-```
-
----
-
 ## 📚 Documentação Complementar
 
 * 🎨 **[Guia Técnico do App & Design System](./roadify_app/README.md)**
-* 📋 **[Requisitos Funcionais e Sistêmicos](./REQUISITOS_FUNCIONAIS_E_SISTEMICOS.md)**
-* 🗓️ **[Planejamento e Requisitos do Sistema](./REQUISITOS_SISTEMA_ROADIFY.md)**
 
 ---
 

@@ -4,9 +4,34 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+/// Textos localizados enviados pelo Flutter para a Live Notification nativa.
+class BackgroundNotificationLabels {
+  final String activePrefix;
+  final String elapsedPrefix;
+  final String returnLabel;
+  final String stopLabel;
+  final String stoppingMessage;
+
+  const BackgroundNotificationLabels({
+    this.activePrefix = 'Coleta ativa',
+    this.elapsedPrefix = 'Tempo decorrido',
+    this.returnLabel = 'Retornar ao app',
+    this.stopLabel = 'Parar coleta',
+    this.stoppingMessage = 'Finalizando e salvando coleta...',
+  });
+
+  Map<String, String> toMap() => {
+    'activePrefix': activePrefix,
+    'elapsedPrefix': elapsedPrefix,
+    'returnLabel': returnLabel,
+    'stopLabel': stopLabel,
+    'stoppingMessage': stoppingMessage,
+  };
+}
+
 /// Serviço responsável por manter a coleta ativa em segundo plano com wakelock
-/// de CPU e notificação persistente (Live Notification) contendo tempo decorrido
-/// e botões de ação ("Retornar ao app" e "Parar coleta").
+/// de CPU (Android `PARTIAL_WAKE_LOCK` + `ForegroundService`) e notificação
+/// persistente (Live Notification) contendo tempo decorrido e botões de ação.
 class BackgroundRecordingService {
   static const MethodChannel _channel = MethodChannel(
     'br.edu.utfpr.roadify/background_recording',
@@ -81,6 +106,7 @@ class BackgroundRecordingService {
     required String title,
     required DateTime startedAt,
     double distanceKm = 0.0,
+    BackgroundNotificationLabels labels = const BackgroundNotificationLabels(),
   }) async {
     _pendingStopFlag = false;
     _ensureChannelHandler();
@@ -95,6 +121,7 @@ class BackgroundRecordingService {
         'startedAtEpochMs': startedAt.millisecondsSinceEpoch,
         'elapsedSeconds': 0,
         'distanceKm': distanceKm,
+        ...labels.toMap(),
       });
     } catch (_) {}
   }
@@ -104,6 +131,7 @@ class BackgroundRecordingService {
     required DateTime startedAt,
     required Duration elapsed,
     required double distanceKm,
+    BackgroundNotificationLabels? labels,
   }) async {
     if (_onUpdateOverride != null) {
       await _onUpdateOverride(title, startedAt, elapsed, distanceKm);
@@ -116,6 +144,7 @@ class BackgroundRecordingService {
         'startedAtEpochMs': startedAt.millisecondsSinceEpoch,
         'elapsedSeconds': elapsed.inSeconds,
         'distanceKm': distanceKm,
+        if (labels != null) ...labels.toMap(),
       });
     } catch (_) {}
   }

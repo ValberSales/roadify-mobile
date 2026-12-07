@@ -5,6 +5,7 @@ import 'package:roadify_app/core/widgets/app_loading_indicator.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:roadify_app/core/theme/app_theme.dart';
+import 'package:roadify_app/l10n/app_localizations.dart';
 import 'package:roadify_app/features/sensores/models/circular_buffer.dart';
 import 'package:roadify_app/features/sensores/models/nivel_bolha_state.dart';
 import 'package:roadify_app/features/sensores/presentation/sensores_screen.dart';
@@ -432,5 +433,45 @@ void main() {
       expect(modeLabel.style?.color, AppTheme.dark.colorScheme.primary);
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets(
+      'SensoresScreen traduz aba Sensores e modal para Inglês (EN) e Espanhol (ES)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        for (final entry in <(Locale, String, String)>[
+          (const Locale('en'), 'Sensors', 'Purpose'),
+          (const Locale('es'), 'Sensores', 'Para qué sirve'),
+        ]) {
+          final vm = NivelBolhaViewModel(autoStart: false);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: entry.$1,
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: SensoresScreen(viewModel: vm),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.text(entry.$2));
+          await tester.pumpAndSettle();
+
+          await tester.tap(
+            find.byKey(const ValueKey('expand-sensor-acelerometro')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.text(entry.$3), findsOneWidget);
+
+          await tester.tap(
+            find.byKey(const ValueKey('close-sensor-detail-modal')),
+          );
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+          vm.dispose();
+        }
+      },
+    );
   });
 }

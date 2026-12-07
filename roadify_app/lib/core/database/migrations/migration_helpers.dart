@@ -60,6 +60,7 @@ class DatabaseMigrationHelper {
         ''');
         break;
       case 4:
+        // Schema v4: especificações dos sensores + timestamps sub-segundo e metadados em mídias.
         await m.addColumn(db.runsTable, db.runsTable.sensorSpecsJson);
         await m.addColumn(
           db.sensorReadingsTable,

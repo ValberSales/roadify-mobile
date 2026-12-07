@@ -647,8 +647,10 @@ class _SensorCatalogCard extends StatelessWidget {
                     color: info.accentColor,
                   ),
                   _CatalogBadge(
-                    label:
-                        'Rec: ${spec.recommendedFrequencyHz} ${spec.frequencyUnit}',
+                    label: l10n
+                        .text('sensorRecShort')
+                        .replaceAll('{value}', '${spec.recommendedFrequencyHz}')
+                        .replaceAll('{unit}', spec.frequencyUnit),
                     color: info.accentColor,
                   ),
                 ],
@@ -879,11 +881,20 @@ class _SensorCatalogCard extends StatelessWidget {
           ],
         ),
       SensorColeta.camera => Text(
-          'Traseira: ${spec.hasRearCamera ? "OK" : "--"} • Frontal: ${spec.hasFrontCamera ? "OK" : "--"} • Até ${spec.maxFrequencyHz} fps',
+          l10n
+              .text('sensorCameraCardSnippet')
+              .replaceAll('{rear}', spec.hasRearCamera ? 'OK' : '--')
+              .replaceAll('{front}', spec.hasFrontCamera ? 'OK' : '--')
+              .replaceAll('{fps}', '${spec.maxFrequencyHz}'),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       SensorColeta.audio => Text(
-          'AAC-LC • Taxa recomendada: ${(spec.recommendedFrequencyHz / 1000).toStringAsFixed(1)} kHz • Toque para testar ao vivo',
+          l10n
+              .text('sensorAudioCardSnippet')
+              .replaceAll(
+                '{khz}',
+                (spec.recommendedFrequencyHz / 1000).toStringAsFixed(1),
+              ),
           style: Theme.of(context).textTheme.bodySmall,
         ),
     };

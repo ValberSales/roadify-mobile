@@ -200,6 +200,18 @@ class _GravacaoScreenState extends State<GravacaoScreen>
     widget.configuracao.validarParaGravacao();
   }
 
+  BackgroundNotificationLabels _currentNotificationLabels() {
+    if (!mounted) return const BackgroundNotificationLabels();
+    final l10n = AppLocalizations.of(context);
+    return BackgroundNotificationLabels(
+      activePrefix: l10n.text('liveNotifActivePrefix'),
+      elapsedPrefix: l10n.text('liveNotifElapsedPrefix'),
+      returnLabel: l10n.text('liveNotifReturnBtn'),
+      stopLabel: l10n.text('liveNotifStopBtn'),
+      stoppingMessage: l10n.text('liveNotifStoppingMsg'),
+    );
+  }
+
   Future<void> _startRecording() async {
     if (_startInProgress || _runId != null) return;
     _startInProgress = true;
@@ -265,6 +277,7 @@ class _GravacaoScreenState extends State<GravacaoScreen>
           title: _collectionDisplayTitle,
           startedAt: startedAt,
           distanceKm: 0.0,
+          labels: _currentNotificationLabels(),
         );
       }
 
@@ -280,6 +293,7 @@ class _GravacaoScreenState extends State<GravacaoScreen>
                 startedAt: _startedAt ?? startedAt,
                 elapsed: _stopwatch.elapsed,
                 distanceKm: _distanceMeters / 1000,
+                labels: _currentNotificationLabels(),
               ),
             );
           }
@@ -480,6 +494,7 @@ class _GravacaoScreenState extends State<GravacaoScreen>
     if (samples.isEmpty) return;
     _pendingSensorSamples.addAll(samples);
     _sensorSampleCount += samples.length;
+    // Backpressure: interrompe captura antes de acumular RAM excessiva caso o SQLite atrase.
     if (_pendingSensorSamples.length + _pendingGpsPoints.length >= 1000) {
       _handleStreamFailure(
         'O banco local não está acompanhando a aquisição. A captura foi pausada para preservar as amostras pendentes.',
@@ -1596,6 +1611,7 @@ class _GravacaoScreenState extends State<GravacaoScreen>
   }
 
   Future<void> _salvarEFechar() async {
+    // Guarda idempotente: evita dupla gravação caso o botão da UI e a notificação disparem juntos.
     if (_isStarting || _isFinalizing || _isFinalized || _runId == null) return;
     _stopwatch.stop();
     _elapsed = _stopwatch.elapsed;

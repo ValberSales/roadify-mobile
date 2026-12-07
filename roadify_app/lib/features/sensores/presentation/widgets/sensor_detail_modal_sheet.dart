@@ -90,9 +90,10 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
         if (!mounted) return;
+        final l10n = AppLocalizations.of(context);
         setState(() {
           _cameraInitializing = false;
-          _cameraStatusMessage = 'Nenhuma câmera disponível para visualização.';
+          _cameraStatusMessage = l10n.text('noCameraForPreview');
         });
         return;
       }
@@ -116,9 +117,11 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
       });
     } catch (e) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       setState(() {
         _cameraInitializing = false;
-        _cameraStatusMessage = 'Câmera indisponível neste modo: $e';
+        _cameraStatusMessage =
+            l10n.text('cameraModeUnavailable').replaceAll('{error}', '$e');
       });
     }
   }
@@ -129,12 +132,13 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
       if (mounted) setState(() => _micActive = false);
       return;
     }
+    final l10n = AppLocalizations.of(context);
     try {
       final recorder = AudioRecorder();
       if (!await recorder.hasPermission()) {
         if (!mounted) return;
         setState(() {
-          _micStatusMessage = 'Permissão de microfone necessária para o teste.';
+          _micStatusMessage = l10n.text('micPermissionRequired');
         });
         await recorder.dispose();
         return;
@@ -149,7 +153,11 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
             },
             onError: (Object err) {
               if (!mounted) return;
-              setState(() => _micStatusMessage = 'Erro no microfone: $err');
+              setState(
+                () => _micStatusMessage = l10n
+                    .text('micModeUnavailable')
+                    .replaceAll('{error}', '$err'),
+              );
             },
           );
       if (mounted) {
@@ -162,7 +170,8 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
       if (!mounted) return;
       setState(() {
         _micActive = false;
-        _micStatusMessage = 'Microfone indisponível neste modo: $e';
+        _micStatusMessage =
+            l10n.text('micModeUnavailable').replaceAll('{error}', '$e');
       });
     }
   }
@@ -399,17 +408,17 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
                           ),
                           const SizedBox(height: 6),
                           _KeyValueRow(
-                            label: 'Versão / Driver',
+                            label: l10n.text('sensorDriverVersionLabel'),
                             value: 'v${spec.version}',
                           ),
                           const SizedBox(height: 6),
                           _KeyValueRow(
-                            label: 'Saída nos arquivos',
+                            label: l10n.text('sensorFileOutputLabel'),
                             value: info.outputFormat,
                           ),
                           const SizedBox(height: 6),
                           _KeyValueRow(
-                            label: 'Permissões',
+                            label: l10n.text('sensorPermissionsLabel'),
                             value: info.permissions.join(', '),
                           ),
                           for (final entry in spec.extraDetails.entries) ...[
@@ -727,7 +736,20 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Câmera traseira: ${spec.hasRearCamera ? "OK" : "Indisponível"} • Frontal: ${spec.hasFrontCamera ? "OK" : "Indisponível"}',
+                  l10n
+                      .text('sensorRearFrontCameraStatus')
+                      .replaceAll(
+                        '{rear}',
+                        spec.hasRearCamera
+                            ? 'OK'
+                            : l10n.text('sensorUnavailableBadge'),
+                      )
+                      .replaceAll(
+                        '{front}',
+                        spec.hasFrontCamera
+                            ? 'OK'
+                            : l10n.text('sensorUnavailableBadge'),
+                      ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 if (_cameraStatusMessage != null) ...[
@@ -784,7 +806,9 @@ class _SensorDetailModalSheetState extends State<SensorDetailModalSheet> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    _micActive ? 'Microfone ativo (dBFS)' : 'Nível em repouso',
+                    _micActive
+                        ? l10n.text('micActiveLabel')
+                        : l10n.text('micIdleLabel'),
                     style: Theme.of(context).textTheme.labelMedium,
                   ),
                   Text(

@@ -9,6 +9,9 @@ typedef SensorSampleBatchCallback =
 typedef SensorSamplingErrorCallback =
     void Function(Object error, StackTrace stackTrace);
 
+/// Executa o agrupamento de amostras inerciais fora da thread de UI.
+/// Mensagens emitidas seguem o formato posicional de 8 elementos:
+/// `[accelMicros, ax, ay, az, gx, gy, gz, gyroMicros]`.
 class SensorSamplingIsolate {
   static const Duration _startupTimeout = Duration(seconds: 5);
   static const Duration _shutdownTimeout = Duration(seconds: 5);

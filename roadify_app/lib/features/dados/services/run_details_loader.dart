@@ -240,6 +240,7 @@ class RunDetailsLoader {
     );
   }
 
+  /// Busca binária O(log N) pelo ponto GPS temporalmente mais próximo da captura.
   static GpsPoint? _findNearestGps(List<GpsPoint> points, DateTime target) {
     if (points.isEmpty) return null;
     final targetMicros = target.microsecondsSinceEpoch;

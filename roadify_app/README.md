@@ -1,6 +1,6 @@
-# Roadify Mobile (`roadify_app`) — v1.0.0
+# Roadify Mobile (`roadify_app`) — v1.1.0
 
-Aplicação móvel **standalone (offline-first)** do **Roadify**, desenvolvida em Flutter para Android e iOS, voltada à aquisição inercial, georreferenciamento, nivelamento digital e registro multimídia de pavimentos asfálticos.
+Aplicativo móvel **standalone (offline-first)** do **Roadify**, desenvolvida em Flutter para Android e iOS, voltada à aquisição inercial, georreferenciamento via OpenStreetMap, nivelamento digital e registro multimídia de pavimentos asfálticos.
 
 ---
 
@@ -9,7 +9,6 @@ Aplicação móvel **standalone (offline-first)** do **Roadify**, desenvolvida e
 * `assets/images/roadify_mark.png`: símbolo oficial exibido no cabeçalho da `HomeScreen` (sobre selo verde floresta `AppColors.primary` com alto contraste nos modos Claro e Escuro).
 * `assets/launcher/roadify_icon.png`: ícone quadrado opaco usado no iOS e no ícone legado do Android.
 * `assets/launcher/roadify_foreground.png`: logo transparente dimensionada para a área segura do ícone adaptável do Android.
-* A inicialização de permissões e do ciclo de sessão (`SessionLifecycleOrchestrator`) ocorre em segundo plano, sem atrasos artificiais na abertura.
 
 Para regenerar ícones ou splash nativos após alterar assets:
 
@@ -28,8 +27,6 @@ O app combina **`flex_color_scheme`** com **Material 3** e `ThemeExtension` cust
 * **Modo Escuro:** otimizado para condução noturna (`#09120F` / `#A3E635`).
 * **Pill-Shaped Floating Dock:** barra flutuante translúcida (`BackdropFilter`) usada na navegação principal (`PillDockScaffold`) e nos controles da tela de gravação (`GravacaoScreen`).
 
-### Uso rápido nas features
-
 ```dart
 import 'package:roadify_app/core/theme/theme_extensions.dart';
 
@@ -41,9 +38,17 @@ final isDark = context.isDarkMode;
 
 ---
 
+## 🛰️ Recursos Nativos, Segundo Plano e OpenStreetMap
+
+* **Descoberta de Hardware (`br.edu.utfpr.roadify/device_hardware`):** consulta sensores reais (`SensorManager`, `LocationManager`, `CameraManager`, `AudioManager` / `CoreMotion`, `CoreLocation`, `AVFoundation`) e armazenamento (`StatFs` / volume resources) para habilitar somente sensores suportados, respeitar frequências mín/máx reais e exibir uso real de memória na Home.
+* **Segundo Plano + Live Notification (`br.edu.utfpr.roadify/background_recording`):** `RecordingForegroundService` no Android (`FOREGROUND_SERVICE_LOCATION` + `PowerManager.PARTIAL_WAKE_LOCK`) e `UNUserNotificationCenter` no iOS mantêm a coleta ativa com cronômetro em tempo real e ações **"Retornar ao app"** e **"Parar coleta"**.
+* **Mapas 100% OpenStreetMap:** `flutter_map` + `latlong2` nas telas de gravação, prévia ao vivo do GPS e rotas concluídas, além de tiles PNG pré-embutidos em base64 no `relatorio_ensaio.html` exportado para funcionamento 100% offline em navegador desktop via `file://`.
+
+---
+
 ## 🌍 Internacionalização (PT / EN / ES)
 
-O pipeline oficial do Flutter (`l10n.yaml` + `generate: true` no `pubspec.yaml`) permanece ativo, estendido pelo catálogo central em `lib/l10n/app_localizations_catalog.dart` para suportar traduções completas em Português, Inglês e Espanhol sem conflitos com o `flutter gen-l10n`:
+O pipeline oficial do Flutter (`l10n.yaml` + `generate: true` no `pubspec.yaml`) permanece ativo, estendido pelo catálogo central em `lib/l10n/app_localizations_catalog.dart` para traduções completas em Português, Inglês e Espanhol (incluindo fichas técnicas de sensores, cruzamento de mídias, especificações e labels da notificação persistente):
 
 ```dart
 import 'package:roadify_app/l10n/app_localizations_catalog.dart';
@@ -58,20 +63,22 @@ Text(AppLocalizations.of(context).text('latestCollections'));
 ```text
 lib/
 ├── core/
-│   ├── database/         # Drift (SQLite): AppDatabase, RunDao, VehicleDao, Tables e Migrations
+│   ├── database/         # Drift (SQLite v4): AppDatabase, DAOs, Tables, Migrations e TimestampExtensions
+│   ├── device/           # DeviceHardwareService (sensores e armazenamento nativo)
 │   ├── di/               # GetIt (setup_locator.dart)
 │   ├── l10n/             # LocaleController (pt / en / es)
+│   ├── maps/             # Camada OpenStreetMap (osm_tile_layer.dart)
 │   ├── navigation/       # PillDockScaffold
-│   ├── session/          # SessionLifecycleOrchestrator
+│   ├── session/          # BackgroundRecordingService e SessionLifecycleOrchestrator
 │   ├── theme/            # AppColors, AppDimensions, AppTypography, AppTheme, ThemeController
 │   ├── utils/            # SnackbarHelper
 │   └── widgets/          # AppLoadingIndicator, EmptyStateWidget
 ├── features/
-│   ├── home/             # HomeScreen, HomeHealthViewModel, DeviceHealthState
-│   ├── coleta/           # ColetaScreen, CollectionOrientationSetupScreen, preferências e permissões
-│   ├── gravacao/         # GravacaoScreen, SensorSamplingIsolate, SensorTraceBuffer (60s), mídias
-│   ├── sensores/         # SensoresScreen, NivelBolhaViewModel (60s), Circular/Tubular T
-│   ├── dados/            # DadosScreen, RunDetailsBottomSheet, DadosViewModel, RunExportService (ZIP)
+│   ├── home/             # HomeScreen, HomeHealthViewModel e armazenamento real
+│   ├── coleta/           # ColetaScreen, limites reais do hardware, permissões e orientação
+│   ├── gravacao/         # GravacaoScreen, SensorSamplingIsolate, mapas OSM e mídias
+│   ├── sensores/         # SensoresScreen (Nível Bolha + catálogo Sensores + SensorDetailModalSheet)
+│   ├── dados/            # DadosScreen, RunCompletedRouteMap, RunDetailsLoader, RunHtmlReportGenerator, RunExportService
 │   ├── veiculos/         # VehiclesManagementScreen, VehicleUiHelper, VehicleViewModel
 │   └── auth_config/      # ConfigScreen (tema, idioma, veículo padrão e taxa padrão)
 ├── l10n/                 # .arb, arquivos gerados e app_localizations_catalog.dart

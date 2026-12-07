@@ -29,6 +29,11 @@ class RecordingForegroundService : Service() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_STARTED_AT_MS = "startedAtEpochMs"
         const val EXTRA_DISTANCE_KM = "distanceKm"
+        const val EXTRA_ACTIVE_PREFIX = "activePrefix"
+        const val EXTRA_ELAPSED_PREFIX = "elapsedPrefix"
+        const val EXTRA_RETURN_LABEL = "returnLabel"
+        const val EXTRA_STOP_LABEL = "stopLabel"
+        const val EXTRA_STOPPING_MESSAGE = "stoppingMessage"
 
         @Volatile
         var methodChannel: MethodChannel? = null
@@ -41,6 +46,11 @@ class RecordingForegroundService : Service() {
     private var recordingTitle: String = "Coleta"
     private var startedAtEpochMs: Long = System.currentTimeMillis()
     private var distanceKm: Double = 0.0
+    private var activePrefix: String = "Coleta ativa"
+    private var elapsedPrefix: String = "Tempo decorrido"
+    private var returnLabel: String = "Retornar ao app"
+    private var stopLabel: String = "Parar coleta"
+    private var stoppingMessage: String = "Finalizando e salvando coleta..."
     private var isStoppingFromNotification: Boolean = false
 
     private val handler = Handler(Looper.getMainLooper())
@@ -86,6 +96,7 @@ class RecordingForegroundService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_UPDATE -> {
+                applyLabelsFromIntent(intent)
                 intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }?.let {
                     recordingTitle = it
                 }
@@ -102,6 +113,7 @@ class RecordingForegroundService : Service() {
             else -> {
                 isStoppingFromNotification = false
                 pendingStopRequest = false
+                applyLabelsFromIntent(intent)
                 recordingTitle = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
                     ?: "Coleta"
                 val extraStart = intent?.getLongExtra(EXTRA_STARTED_AT_MS, System.currentTimeMillis())
@@ -115,6 +127,24 @@ class RecordingForegroundService : Service() {
                 handler.postDelayed(tickerRunnable, 1000L)
                 return START_STICKY
             }
+        }
+    }
+
+    private fun applyLabelsFromIntent(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_ACTIVE_PREFIX)?.takeIf { it.isNotBlank() }?.let {
+            activePrefix = it
+        }
+        intent?.getStringExtra(EXTRA_ELAPSED_PREFIX)?.takeIf { it.isNotBlank() }?.let {
+            elapsedPrefix = it
+        }
+        intent?.getStringExtra(EXTRA_RETURN_LABEL)?.takeIf { it.isNotBlank() }?.let {
+            returnLabel = it
+        }
+        intent?.getStringExtra(EXTRA_STOP_LABEL)?.takeIf { it.isNotBlank() }?.let {
+            stopLabel = it
+        }
+        intent?.getStringExtra(EXTRA_STOPPING_MESSAGE)?.takeIf { it.isNotBlank() }?.let {
+            stoppingMessage = it
         }
     }
 
@@ -213,6 +243,7 @@ class RecordingForegroundService : Service() {
         )
     }
 
+    /** PendingIntent direto para o Service evita bloqueio de trampoline em segundo plano (Android 12+). */
     private fun stopCollectionPendingIntent(): PendingIntent {
         val stopIntent = Intent(this, RecordingForegroundService::class.java).apply {
             action = ACTION_STOP_FROM_NOTIFICATION
@@ -232,8 +263,8 @@ class RecordingForegroundService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_roadify)
-            .setContentTitle("Coleta ativa • $recordingTitle")
-            .setContentText("Tempo decorrido: $elapsedFormatted • $distanceFormatted km")
+            .setContentTitle("$activePrefix • $recordingTitle")
+            .setContentText("$elapsedPrefix: $elapsedFormatted • $distanceFormatted km")
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
@@ -244,16 +275,16 @@ class RecordingForegroundService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(returnToAppPendingIntent(100))
-            .addAction(0, "Retornar ao app", returnToAppPendingIntent(101))
-            .addAction(0, "Parar coleta", stopCollectionPendingIntent())
+            .addAction(0, returnLabel, returnToAppPendingIntent(101))
+            .addAction(0, stopLabel, stopCollectionPendingIntent())
             .build()
     }
 
     private fun buildStoppingNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_roadify)
-            .setContentTitle("Coleta • $recordingTitle")
-            .setContentText("Finalizando e salvando coleta...")
+            .setContentTitle("$activePrefix • $recordingTitle")
+            .setContentText(stoppingMessage)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)

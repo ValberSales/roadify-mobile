@@ -95,7 +95,10 @@ class _DadosScreenState extends State<DadosScreen> {
       if (!mounted || savedPath == null) return;
       SnackbarHelper.showSuccess(
         context,
-        message: 'Especificações (${format.extension.toUpperCase()}) de "${run.title}" salvas.',
+        message: AppLocalizations.of(context)
+            .text('sensorSpecsSavedToast')
+            .replaceAll('{format}', format.extension.toUpperCase())
+            .replaceAll('{title}', run.title),
       );
     } catch (e) {
       if (!mounted) return;
@@ -987,7 +990,8 @@ class RunDetailsBottomSheet extends StatelessWidget {
                       ],
                       const Divider(height: 16),
                       Text(
-                        'Arquivos disponíveis na coleta: sensor_specs.json, sensor_specs.csv, sensor_specs.txt, acc.txt, gps.txt, config.txt, relatorio_ensaio.html',
+                        AppLocalizations.of(context)
+                            .text('sensorSpecsAvailableFilesHint'),
                         style: typography.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),

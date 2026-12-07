@@ -1,5 +1,7 @@
 import 'app_database.dart';
 
+/// Drift armazena `DateTimeColumn` padrão em segundos inteiros no SQLite;
+/// priorizamos `*Micros` e `*Iso` (adicionados no schema v4) para preservar sub-segundos.
 DateTime _resolvePreciseUtc(
   DateTime fallback,
   int? recordedAtMicros,

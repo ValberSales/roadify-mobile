@@ -67,6 +67,21 @@ class MainActivity : FlutterActivity() {
                             putExtra(RecordingForegroundService.EXTRA_TITLE, title)
                             putExtra(RecordingForegroundService.EXTRA_STARTED_AT_MS, startedAtMs)
                             putExtra(RecordingForegroundService.EXTRA_DISTANCE_KM, distanceKm)
+                            call.argument<String>("activePrefix")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_ACTIVE_PREFIX, it)
+                            }
+                            call.argument<String>("elapsedPrefix")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_ELAPSED_PREFIX, it)
+                            }
+                            call.argument<String>("returnLabel")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_RETURN_LABEL, it)
+                            }
+                            call.argument<String>("stopLabel")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_STOP_LABEL, it)
+                            }
+                            call.argument<String>("stoppingMessage")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_STOPPING_MESSAGE, it)
+                            }
                         }
                         ContextCompat.startForegroundService(this, intent)
                         result.success(true)
@@ -87,6 +102,21 @@ class MainActivity : FlutterActivity() {
                             }
                             if (distanceKm != null) {
                                 putExtra(RecordingForegroundService.EXTRA_DISTANCE_KM, distanceKm)
+                            }
+                            call.argument<String>("activePrefix")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_ACTIVE_PREFIX, it)
+                            }
+                            call.argument<String>("elapsedPrefix")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_ELAPSED_PREFIX, it)
+                            }
+                            call.argument<String>("returnLabel")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_RETURN_LABEL, it)
+                            }
+                            call.argument<String>("stopLabel")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_STOP_LABEL, it)
+                            }
+                            call.argument<String>("stoppingMessage")?.let {
+                                putExtra(RecordingForegroundService.EXTRA_STOPPING_MESSAGE, it)
                             }
                         }
                         startService(intent)
@@ -307,6 +337,7 @@ class MainActivity : FlutterActivity() {
                 "fifoMaxEvents" to null
             )
         }
+        // Android informa minDelay/maxDelay em microssegundos; convertemos para Hz clampados.
         val minDelayUs = sensor.minDelay
         val maxDelayUs = sensor.maxDelay
         val maxHz = if (minDelayUs > 0) {
