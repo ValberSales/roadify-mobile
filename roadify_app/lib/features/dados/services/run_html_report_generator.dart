@@ -9,10 +9,12 @@ import 'package:roadify_app/features/dados/services/sensor_specs_serializer.dart
 class HtmlExportMediaItem {
   final CrossReferencedMediaItem crossRef;
   final String relativePathInZip;
+  final String? thumbnailDataUri;
 
   const HtmlExportMediaItem({
     required this.crossRef,
     required this.relativePathInZip,
+    this.thumbnailDataUri,
   });
 }
 
@@ -26,6 +28,7 @@ class RunHtmlReportGenerator {
     required List<HtmlExportMediaItem> mediaItems,
     required SensorSpecsSnapshot sensorSpecs,
     String? vehicleLabel,
+    Map<String, String> bundledTilesDataUris = const {},
   }) {
     final title = (run.title?.trim().isNotEmpty ?? false)
         ? run.title!.trim()
@@ -65,6 +68,7 @@ class RunHtmlReportGenerator {
         'id': c.record.id,
         'type': c.mediaType,
         'path': m.relativePathInZip,
+        'thumbDataUri': m.thumbnailDataUri,
         'dt': formatPreciseLocalDateTime(c.capturedAt),
         'utc': c.capturedAt.toUtc().toIso8601String(),
         'lat': c.latitude,
@@ -115,6 +119,7 @@ class RunHtmlReportGenerator {
       'route': routeJson,
       'media': mediaJson,
       'accel': accelChartJson,
+      'tiles': bundledTilesDataUris,
     }).replaceAll('</', '<\\/');
 
     final specsRows = sensorSpecs.sensors
@@ -438,6 +443,7 @@ class RunHtmlReportGenerator {
   var ctx = canvas.getContext('2d');
   var route = DATA.route || [];
   var media = DATA.media || [];
+  var bundledTiles = DATA.tiles || {};
   var pinHitboxes = [];
   var thumbCache = {};
   var tileCache = {};
@@ -447,6 +453,11 @@ class RunHtmlReportGenerator {
   function latToY(lat) {
     var rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
     return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2;
+  }
+  function xToLon(nx) { return nx * 360 - 180; }
+  function yToLat(ny) {
+    var n = Math.PI - 2 * Math.PI * ny;
+    return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
   }
   function project(lat, lon) {
     var scale = 256 * Math.pow(2, view.zoom);
@@ -467,11 +478,17 @@ class RunHtmlReportGenerator {
     });
     view.cx = (minLon + maxLon) / 2;
     view.cy = (minLat + maxLat) / 2;
-    var dx = Math.max(1e-6, lonToX(maxLon) - lonToX(minLon));
-    var dy = Math.max(1e-6, latToY(minLat) - latToY(maxLat));
-    var zx = Math.log2((canvas.width * 0.72) / (256 * dx));
-    var zy = Math.log2((canvas.height * 0.72) / (256 * dy));
-    view.zoom = Math.max(3, Math.min(18, Math.min(zx, zy)));
+    var spanLon = Math.abs(maxLon - minLon);
+    var spanLat = Math.abs(maxLat - minLat);
+    if (spanLon < 0.002 && spanLat < 0.002) {
+      view.zoom = 16;
+    } else {
+      var dx = Math.max(1e-6, lonToX(maxLon) - lonToX(minLon));
+      var dy = Math.max(1e-6, latToY(minLat) - latToY(maxLat));
+      var zx = Math.log2((canvas.width * 0.72) / (256 * dx));
+      var zy = Math.log2((canvas.height * 0.72) / (256 * dy));
+      view.zoom = Math.max(3, Math.min(16, Math.floor(Math.min(zx, zy))));
+    }
     drawMap();
   };
 
@@ -480,8 +497,21 @@ class RunHtmlReportGenerator {
     drawMap();
   };
 
-  function tryDrawOsmTiles() {
-    if (!navigator.onLine) return;
+  function getCachedTileImage(key) {
+    var src = bundledTiles[key];
+    if (!src) return null;
+    var img = tileCache[key];
+    if (!img) {
+      img = new Image();
+      img.onload = function() { drawMap(); };
+      img.src = src;
+      tileCache[key] = img;
+    }
+    return img;
+  }
+
+  function drawOfflineTiles() {
+    if (!bundledTiles || !Object.keys(bundledTiles).length) return false;
     var z = Math.max(2, Math.min(18, Math.round(view.zoom)));
     var n = Math.pow(2, z);
     var scale = 256 * Math.pow(2, view.zoom);
@@ -492,28 +522,123 @@ class RunHtmlReportGenerator {
     var endX = Math.floor((cxWorld + canvas.width / 2) / tileSizeOnScreen);
     var startY = Math.floor((cyWorld - canvas.height / 2) / tileSizeOnScreen);
     var endY = Math.floor((cyWorld + canvas.height / 2) / tileSizeOnScreen);
-    if ((endX - startX + 1) * (endY - startY + 1) > 36) return;
+    if ((endX - startX + 1) * (endY - startY + 1) > 49) return false;
+
+    var drewAny = false;
     for (var tx = startX; tx <= endX; tx++) {
       for (var ty = startY; ty <= endY; ty++) {
         if (ty < 0 || ty >= n) continue;
         var wrappedX = ((tx % n) + n) % n;
-        var key = z + '/' + wrappedX + '/' + ty;
-        var img = tileCache[key];
-        if (!img) {
-          img = new Image();
-          img.crossOrigin = 'anonymous';
-          img.onload = function() { drawMap(); };
-          img.onerror = function() { this._failed = true; };
-          img.src = 'https://tile.openstreetmap.org/' + key + '.png';
-          tileCache[key] = img;
+        var sx = tx * tileSizeOnScreen - cxWorld + canvas.width / 2;
+        var sy = ty * tileSizeOnScreen - cyWorld + canvas.height / 2;
+        var exactKey = z + '/' + wrappedX + '/' + ty;
+        var exactImg = getCachedTileImage(exactKey);
+        if (exactImg && exactImg.complete && exactImg.naturalWidth > 0) {
+          ctx.drawImage(exactImg, sx, sy, tileSizeOnScreen + 0.5, tileSizeOnScreen + 0.5);
+          drewAny = true;
+          continue;
         }
-        if (img.complete && !img._failed && img.naturalWidth > 0) {
-          var sx = tx * tileSizeOnScreen - cxWorld + canvas.width / 2;
-          var sy = ty * tileSizeOnScreen - cyWorld + canvas.height / 2;
-          ctx.drawImage(img, sx, sy, tileSizeOnScreen + 0.5, tileSizeOnScreen + 0.5);
+        // Fallback em tiles ancestrais embutidos (sub-quadrante) quando usuário dá zoom in
+        for (var dz = 1; dz <= 4; dz++) {
+          var pz = z - dz;
+          if (pz < 2) break;
+          var factor = 1 << dz;
+          var px = Math.floor(wrappedX / factor);
+          var py = Math.floor(ty / factor);
+          var parentImg = getCachedTileImage(pz + '/' + px + '/' + py);
+          if (parentImg && parentImg.complete && parentImg.naturalWidth > 0) {
+            var subX = wrappedX - px * factor;
+            var subY = ty - py * factor;
+            var sw = parentImg.naturalWidth / factor;
+            var sh = parentImg.naturalHeight / factor;
+            ctx.drawImage(
+              parentImg,
+              subX * sw,
+              subY * sh,
+              sw,
+              sh,
+              sx,
+              sy,
+              tileSizeOnScreen + 0.5,
+              tileSizeOnScreen + 0.5
+            );
+            drewAny = true;
+            break;
+          }
         }
       }
     }
+    return drewAny;
+  }
+
+  function drawOfflineVectorOverlay(hasTiles) {
+    var scale = 256 * Math.pow(2, view.zoom);
+    var cxWorld = lonToX(view.cx);
+    var cyWorld = latToY(view.cy);
+    var leftLon = xToLon(cxWorld - (canvas.width / 2) / scale);
+    var rightLon = xToLon(cxWorld + (canvas.width / 2) / scale);
+    var topLat = yToLat(cyWorld - (canvas.height / 2) / scale);
+    var bottomLat = yToLat(cyWorld + (canvas.height / 2) / scale);
+
+    var latSpan = Math.abs(topLat - bottomLat);
+    var rawStep = Math.max(0.0005, latSpan / 4.5);
+    var mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+    var norm = rawStep / mag;
+    var step = (norm < 1.5 ? 1 : norm < 3.5 ? 2 : norm < 7 ? 5 : 10) * mag;
+
+    ctx.save();
+    ctx.strokeStyle = hasTiles ? 'rgba(15, 76, 58, 0.14)' : 'rgba(15, 76, 58, 0.18)';
+    ctx.fillStyle = hasTiles ? 'rgba(16, 32, 25, 0.65)' : 'rgba(82, 99, 90, 0.85)';
+    ctx.font = '600 10px monospace';
+    ctx.lineWidth = 1;
+
+    var firstLon = Math.ceil(leftLon / step) * step;
+    for (var lon = firstLon; lon <= rightLon; lon += step) {
+      var px = (lonToX(lon) - cxWorld) * scale + canvas.width / 2;
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height); ctx.stroke();
+      ctx.fillText(lon.toFixed(4) + '°', px + 3, 12);
+    }
+    var firstLat = Math.ceil(bottomLat / step) * step;
+    for (var lat = firstLat; lat <= topLat; lat += step) {
+      var py = (latToY(lat) - cyWorld) * scale + canvas.height / 2;
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(canvas.width, py); ctx.stroke();
+      ctx.fillText(lat.toFixed(4) + '°', 6, py - 4);
+    }
+
+    // Bússola Norte (canto superior esquerdo)
+    ctx.fillStyle = 'rgba(16, 32, 25, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(10, 22, 34, 24, 6);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('N ▲', 27, 38);
+
+    // Barra de escala métrica (canto inferior direito)
+    var metersPerPx = 156543.03392 * Math.cos(view.cy * Math.PI / 180) / Math.pow(2, view.zoom);
+    var targetMeters = metersPerPx * 95;
+    var scaleMag = Math.pow(10, Math.floor(Math.log10(Math.max(1, targetMeters))));
+    var scaleNorm = targetMeters / scaleMag;
+    var niceMeters = (scaleNorm < 1.5 ? 1 : scaleNorm < 3.5 ? 2 : scaleNorm < 7 ? 5 : 10) * scaleMag;
+    var barPx = Math.max(36, Math.min(150, niceMeters / metersPerPx));
+    var scaleLabel = niceMeters >= 1000 ? (niceMeters / 1000).toFixed(niceMeters % 1000 === 0 ? 0 : 1) + ' km' : Math.round(niceMeters) + ' m';
+    var bx = canvas.width - barPx - 14;
+    var by = canvas.height - 16;
+    ctx.fillStyle = 'rgba(16, 32, 25, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(bx - 8, by - 18, barPx + 16, 26, 6);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bx, by - 4); ctx.lineTo(bx, by); ctx.lineTo(bx + barPx, by); ctx.lineTo(bx + barPx, by - 4);
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(scaleLabel, bx + barPx / 2, by - 5);
+    ctx.restore();
   }
 
   function drawMap() {
@@ -524,17 +649,8 @@ class RunHtmlReportGenerator {
     ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--surface-2');
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    // Offline cartographic grid
-    ctx.strokeStyle = 'rgba(120, 140, 130, 0.16)';
-    ctx.lineWidth = 1;
-    for (var gx = 0; gx < canvas.width; gx += 48) {
-      ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
-    }
-    for (var gy = 0; gy < canvas.height; gy += 48) {
-      ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
-    }
-
-    tryDrawOsmTiles();
+    var hasTiles = drawOfflineTiles();
+    drawOfflineVectorOverlay(hasTiles);
 
     if (!route.length && !media.length) {
       ctx.fillStyle = '#64748b';
@@ -545,17 +661,41 @@ class RunHtmlReportGenerator {
     }
 
     if (route.length > 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
       ctx.beginPath();
       route.forEach(function(p, idx) {
         var pt = project(p.lat, p.lon);
         if (idx === 0) ctx.moveTo(pt[0], pt[1]);
         else ctx.lineTo(pt[0], pt[1]);
       });
-      ctx.strokeStyle = '#0f4c3a';
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 8;
       ctx.stroke();
+      ctx.strokeStyle = '#0f4c3a';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+
+      // Setas direcionais ao longo da rota
+      var stepArrow = Math.max(1, Math.floor(route.length / 8));
+      ctx.fillStyle = '#0f4c3a';
+      for (var i = 0; i < route.length - 1; i += stepArrow) {
+        var a = project(route[i].lat, route[i].lon);
+        var b = project(route[i + 1].lat, route[i + 1].lon);
+        var distPx = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (distPx < 16) continue;
+        var angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+        var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        ctx.save();
+        ctx.translate(mx, my);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(6, 0); ctx.lineTo(-4, -4); ctx.lineTo(-4, 4); ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
     }
 
     if (route.length) {
@@ -568,10 +708,16 @@ class RunHtmlReportGenerator {
     }
 
     pinHitboxes = [];
+    var occupied = {};
     media.forEach(function(m) {
       if (m.lat == null || m.lon == null) return;
       var pt = project(m.lat, m.lon);
-      var x = pt[0], y = pt[1];
+      var bucketKey = Math.round(pt[0] / 12) + ':' + Math.round(pt[1] / 12);
+      var stackIdx = occupied[bucketKey] || 0;
+      occupied[bucketKey] = stackIdx + 1;
+      var offsetX = stackIdx === 0 ? 0 : ((stackIdx % 2 === 1 ? 1 : -1) * Math.ceil(stackIdx / 2) * 26);
+      var offsetY = stackIdx === 0 ? 0 : -Math.floor(stackIdx / 2) * 14;
+      var x = pt[0] + offsetX, y = pt[1] + offsetY;
       var color = m.type === 'video' ? '#8b5cf6' : m.type === 'audio' ? '#f59e0b' : '#0ea5e9';
       ctx.fillStyle = '#fff';
       ctx.strokeStyle = color;
@@ -581,13 +727,14 @@ class RunHtmlReportGenerator {
       ctx.fill();
       ctx.stroke();
 
-      if (m.type === 'photo' && m.path) {
-        var thumb = thumbCache[m.path];
+      var thumbSrc = m.thumbDataUri || m.path;
+      if (m.type === 'photo' && thumbSrc) {
+        var thumb = thumbCache[thumbSrc];
         if (!thumb) {
           thumb = new Image();
           thumb.onload = function() { drawMap(); };
-          thumb.src = m.path;
-          thumbCache[m.path] = thumb;
+          thumb.src = thumbSrc;
+          thumbCache[thumbSrc] = thumb;
         }
         if (thumb.complete && thumb.naturalWidth > 0) {
           ctx.save();
@@ -661,8 +808,9 @@ class RunHtmlReportGenerator {
       var card = document.createElement('div');
       card.className = 'media-card';
       card.onclick = function() { openMediaModal(m); };
+      var photoSrc = m.thumbDataUri || m.path;
       var thumbHtml = m.type === 'photo'
-        ? '<img src="' + m.path + '" alt="Foto #' + m.id + '" />'
+        ? '<img src="' + photoSrc + '" alt="Foto #' + m.id + '" />'
         : (m.type === 'video' ? '🎥 Vídeo #' + m.id : '🎙️ Áudio #' + m.id);
       var label = m.type === 'video' ? 'Vídeo' : (m.type === 'audio' ? 'Áudio' : 'Foto');
       card.innerHTML =
@@ -680,8 +828,9 @@ class RunHtmlReportGenerator {
     var label = m.type === 'video' ? 'Vídeo' : (m.type === 'audio' ? 'Áudio' : 'Foto');
     document.getElementById('modalTitle').textContent = label + ' #' + m.id + ' • ' + m.dt;
     var player = document.getElementById('modalPlayer');
+    var photoSrc = m.thumbDataUri || m.path;
     if (m.type === 'photo') {
-      player.innerHTML = '<img src="' + m.path + '" alt="Foto #' + m.id + '" />';
+      player.innerHTML = '<img src="' + photoSrc + '" alt="Foto #' + m.id + '" />';
     } else if (m.type === 'video') {
       player.innerHTML = '<video controls src="' + m.path + '"></video>';
     } else {

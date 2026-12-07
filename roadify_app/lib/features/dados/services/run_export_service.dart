@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:roadify_app/core/database/app_database.dart';
 import 'package:roadify_app/core/database/timestamp_extensions.dart';
+import 'package:roadify_app/features/dados/services/offline_map_tile_bundler.dart';
 import 'package:roadify_app/features/dados/services/run_details_loader.dart';
 import 'package:roadify_app/features/dados/services/run_html_report_generator.dart';
 import 'package:roadify_app/features/dados/services/sensor_specs_serializer.dart';
@@ -20,11 +21,13 @@ class RunExportService {
   final Future<Directory> Function() _temporaryDirectory;
   final Future<String?> Function(String sourcePath, String fileName)
       _saveToDevice;
+  final Future<Uint8List?> Function(int z, int x, int y)? tileFetcher;
 
   RunExportService(
     this._db, {
     Future<Directory> Function()? temporaryDirectory,
     Future<String?> Function(String sourcePath, String fileName)? saveToDevice,
+    this.tileFetcher,
   }) : _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory,
        _saveToDevice = saveToDevice ?? _defaultSaveToDevice;
 
@@ -175,13 +178,57 @@ class RunExportService {
       entries.addAll(mediaResult.zipEntries);
       entries.add(_ZipEntry(mediaCsv.path, '$rootName/dados_completos/media.csv'));
 
-      // 5. Relatório HTML 100% offline na raiz do pacote
+      // 5. Tiles cartográficos embutidos (100% offline, sem HTTP a partir de file://) + Relatório HTML
       final inspection = await RunDetailsLoader.load(_db, runId);
+      final mapCoords = <({double lat, double lon})>[
+        for (final g in inspection.gpsPoints) (lat: g.latitude, lon: g.longitude),
+        for (final m in inspection.mediaItems)
+          if (m.hasCoordinates) (lat: m.latitude!, lon: m.longitude!),
+      ];
+      final rawTiles = await OfflineMapTileBundler.bundleTiles(
+        points: mapCoords,
+        tileFetcher: tileFetcher,
+      );
+      final tilesDir = Directory(p.join(workDir.path, 'mapa_tiles'));
+      final bundledTilesDataUris = <String, String>{};
+      if (rawTiles.isNotEmpty) {
+        await tilesDir.create(recursive: true);
+        for (final tile in rawTiles.entries) {
+          final safeName = '${tile.key.replaceAll('/', '_')}.png';
+          final tileFile = File(p.join(tilesDir.path, safeName));
+          await tileFile.writeAsBytes(tile.value, flush: false);
+          entries.add(_ZipEntry(tileFile.path, '$rootName/mapa_tiles/${tile.key}.png'));
+          bundledTilesDataUris[tile.key] =
+              'data:image/png;base64,${base64Encode(tile.value)}';
+        }
+      }
+
       final htmlMedia = <HtmlExportMediaItem>[];
       for (final c in inspection.mediaItems) {
         final rel = mediaResult.relativePathsByMediaId[c.record.id] ?? '';
+        String? thumbDataUri;
+        if (c.mediaType == 'photo') {
+          try {
+            final photoFile = File(c.record.filePath);
+            if (await photoFile.exists() &&
+                await photoFile.length() <= 768 * 1024) {
+              final ext = p.extension(c.record.filePath).toLowerCase();
+              final mime = switch (ext) {
+                '.png' => 'image/png',
+                '.webp' => 'image/webp',
+                _ => 'image/jpeg',
+              };
+              final bytes = await photoFile.readAsBytes();
+              thumbDataUri = 'data:$mime;base64,${base64Encode(bytes)}';
+            }
+          } catch (_) {}
+        }
         htmlMedia.add(
-          HtmlExportMediaItem(crossRef: c, relativePathInZip: rel),
+          HtmlExportMediaItem(
+            crossRef: c,
+            relativePathInZip: rel,
+            thumbnailDataUri: thumbDataUri,
+          ),
         );
       }
       final htmlFile = File(p.join(workDir.path, 'relatorio_ensaio.html'));
@@ -193,6 +240,7 @@ class RunExportService {
           mediaItems: htmlMedia,
           sensorSpecs: sensorSpecs,
           vehicleLabel: vehicleLabel,
+          bundledTilesDataUris: bundledTilesDataUris,
         ),
       );
       entries.add(_ZipEntry(htmlFile.path, '$rootName/relatorio_ensaio.html'));

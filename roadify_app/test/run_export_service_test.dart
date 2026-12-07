@@ -210,10 +210,17 @@ void main() {
           ),
         );
 
+        // Simula tiles PNG válidos baixados no momento da exportação (>100 bytes com cabeçalho PNG)
+        final fakeTilePng = Uint8List.fromList(<int>[
+          0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+          ...List<int>.filled(120, 0x00),
+        ]);
+
         String? capturedZipPath;
         final service = RunExportService(
           db,
           temporaryDirectory: () async => workDir,
+          tileFetcher: (z, x, y) async => fakeTilePng,
           saveToDevice: (sourcePath, fileName) async {
             final dest = p.join(workDir.path, fileName);
             await File(sourcePath).copy(dest);
@@ -287,17 +294,24 @@ void main() {
         expect(findEntry('/midias/audios/sample_audio.m4a'), isNotNull);
         expect(findEntry('/LEIA_ME.txt'), isNotNull);
 
-        // 5. Relatório HTML 100% offline
+        // 5. Relatório HTML 100% offline com tiles embutidos (sem HTTP externo)
+        final bundledTileFiles = archive.files
+            .where((f) => f.name.contains('/mapa_tiles/') && f.name.endsWith('.png'))
+            .toList();
+        expect(bundledTileFiles, isNotEmpty);
+
         final htmlEntry = findEntry('/relatorio_ensaio.html');
         expect(htmlEntry, isNotNull);
         final html = utf8.decode(htmlEntry!.content as List<int>);
         expect(html, contains('Ensaio Exportação Completa'));
         expect(html, contains('midias/fotos/sample_photo.png'));
+        expect(html, contains('data:image/png;base64,'));
         expect(html, contains('<canvas id="routeMap"'));
         expect(html, contains('<canvas id="accelChart"'));
-        expect(html, isNot(contains('<script src="http')));
-        expect(html, isNot(contains('<link href="http')));
-        expect(html, isNot(contains("<link rel=\"stylesheet\" href=\"http")));
+        expect(html, isNot(contains('tile.openstreetmap.org')));
+        expect(html, isNot(contains('basemaps.cartocdn.com')));
+        expect(html, isNot(contains('http://')));
+        expect(html, isNot(contains('https://')));
 
         // 6. Exportação individual das especificações dos sensores em CSV, TXT e JSON
         for (final format in SensorSpecFormat.values) {

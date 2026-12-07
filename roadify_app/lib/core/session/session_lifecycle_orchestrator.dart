@@ -345,7 +345,6 @@ class SessionLifecycleOrchestrator extends ChangeNotifier
 
     SessionInterruptionRecord? record = _state.lastInterruption;
     var nextCount = _state.interruptionCount;
-    var pendingRecovery = _state.hasPendingInterruptionRecovery;
 
     if (interruptedAt != null) {
       final duration = resumedAt.difference(interruptedAt);
@@ -357,9 +356,6 @@ class SessionLifecycleOrchestrator extends ChangeNotifier
         wakelockRestored: wakelockRestored,
       );
       nextCount += 1;
-      if (wasActive) {
-        pendingRecovery = true;
-      }
     }
 
     _updateState(
@@ -370,7 +366,7 @@ class SessionLifecycleOrchestrator extends ChangeNotifier
             : _state.isWakelockEnabled,
         interruptionCount: nextCount,
         lastInterruption: record,
-        hasPendingInterruptionRecovery: pendingRecovery,
+        hasPendingInterruptionRecovery: false,
       ),
     );
 

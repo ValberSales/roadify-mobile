@@ -28,10 +28,17 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>O Roadify usa sua localização para registrar a rota e associar pontos GPS à coleta em andamento.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>O Roadify precisa manter o registro da rota GPS em segundo plano durante as coletas.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>O Roadify usa a câmera para registrar fotos e vídeos vinculados à coleta.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O Roadify usa o microfone para gravar áudio associado à coleta.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

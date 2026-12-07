@@ -1,6 +1,7 @@
 package br.edu.utfpr.roadify.roadify_app
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorManager
@@ -11,6 +12,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,6 +21,7 @@ import kotlin.math.roundToInt
 class MainActivity : FlutterActivity() {
     companion object {
         private const val HARDWARE_CHANNEL = "br.edu.utfpr.roadify/device_hardware"
+        private const val BACKGROUND_RECORDING_CHANNEL = "br.edu.utfpr.roadify/background_recording"
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -45,6 +48,77 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        val bgChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            BACKGROUND_RECORDING_CHANNEL
+        )
+        RecordingForegroundService.methodChannel = bgChannel
+        bgChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startForegroundRecording" -> {
+                    try {
+                        val title = call.argument<String>("title") ?: "Coleta"
+                        val startedAtMs = call.argument<Number>("startedAtEpochMs")?.toLong()
+                            ?: System.currentTimeMillis()
+                        val distanceKm = call.argument<Number>("distanceKm")?.toDouble() ?: 0.0
+                        val intent = Intent(this, RecordingForegroundService::class.java).apply {
+                            action = RecordingForegroundService.ACTION_START
+                            putExtra(RecordingForegroundService.EXTRA_TITLE, title)
+                            putExtra(RecordingForegroundService.EXTRA_STARTED_AT_MS, startedAtMs)
+                            putExtra(RecordingForegroundService.EXTRA_DISTANCE_KM, distanceKm)
+                        }
+                        ContextCompat.startForegroundService(this, intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("FG_START_ERROR", e.message, null)
+                    }
+                }
+                "updateForegroundRecording" -> {
+                    try {
+                        val title = call.argument<String>("title")
+                        val startedAtMs = call.argument<Number>("startedAtEpochMs")?.toLong()
+                        val distanceKm = call.argument<Number>("distanceKm")?.toDouble()
+                        val intent = Intent(this, RecordingForegroundService::class.java).apply {
+                            action = RecordingForegroundService.ACTION_UPDATE
+                            if (title != null) putExtra(RecordingForegroundService.EXTRA_TITLE, title)
+                            if (startedAtMs != null) {
+                                putExtra(RecordingForegroundService.EXTRA_STARTED_AT_MS, startedAtMs)
+                            }
+                            if (distanceKm != null) {
+                                putExtra(RecordingForegroundService.EXTRA_DISTANCE_KM, distanceKm)
+                            }
+                        }
+                        startService(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "stopForegroundRecording" -> {
+                    try {
+                        val intent = Intent(this, RecordingForegroundService::class.java).apply {
+                            action = RecordingForegroundService.ACTION_STOP_SERVICE
+                        }
+                        startService(intent)
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "consumePendingStopRequest" -> {
+                    val pending = RecordingForegroundService.pendingStopRequest
+                    RecordingForegroundService.pendingStopRequest = false
+                    result.success(pending)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        RecordingForegroundService.methodChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun readStorageInfo(): Map<String, Long> {

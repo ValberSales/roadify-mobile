@@ -3,16 +3,58 @@ import CoreLocation
 import CoreMotion
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let hardwareChannelName = "br.edu.utfpr.roadify/device_hardware"
+  private let bgChannelName = "br.edu.utfpr.roadify/background_recording"
+  private let liveNotificationId = "roadify_live_recording"
+  private let liveCategoryId = "ROADIFY_RECORDING_CATEGORY"
+  private var bgChannel: FlutterMethodChannel?
+  private var pendingStopRequest = false
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    UNUserNotificationCenter.current().delegate = self
+    registerNotificationCategory()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func registerNotificationCategory() {
+    let returnAction = UNNotificationAction(
+      identifier: "RETURN_TO_APP",
+      title: "Retornar ao app",
+      options: [.foreground]
+    )
+    let stopAction = UNNotificationAction(
+      identifier: "STOP_RECORDING",
+      title: "Parar coleta",
+      options: [.destructive, .foreground]
+    )
+    let category = UNNotificationCategory(
+      identifier: liveCategoryId,
+      actions: [returnAction, stopAction],
+      intentIdentifiers: [],
+      options: [.customDismissAction]
+    )
+    UNUserNotificationCenter.current().setNotificationCategories([category])
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if response.actionIdentifier == "STOP_RECORDING" {
+      pendingStopRequest = true
+      DispatchQueue.main.async { [weak self] in
+        self?.bgChannel?.invokeMethod("onStopRequestedFromNotification", arguments: nil)
+      }
+    }
+    completionHandler()
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -33,7 +75,68 @@ import UIKit
           result(FlutterMethodNotImplemented)
         }
       }
+
+      let recordingChannel = FlutterMethodChannel(
+        name: bgChannelName,
+        binaryMessenger: registrar.messenger()
+      )
+      self.bgChannel = recordingChannel
+      recordingChannel.setMethodCallHandler { [weak self] call, result in
+        guard let self = self else { return }
+        let args = call.arguments as? [String: Any]
+        switch call.method {
+        case "startForegroundRecording", "updateForegroundRecording":
+          let title = args?["title"] as? String ?? "Coleta"
+          let elapsedSeconds = (args?["elapsedSeconds"] as? NSNumber)?.intValue ?? 0
+          let distanceKm = (args?["distanceKm"] as? NSNumber)?.doubleValue ?? 0.0
+          self.postOrUpdateLiveNotification(
+            title: title,
+            elapsedSeconds: elapsedSeconds,
+            distanceKm: distanceKm
+          )
+          result(true)
+        case "stopForegroundRecording":
+          UNUserNotificationCenter.current().removeDeliveredNotifications(
+            withIdentifiers: [self.liveNotificationId]
+          )
+          UNUserNotificationCenter.current().removePendingNotificationRequests(
+            withIdentifiers: [self.liveNotificationId]
+          )
+          self.pendingStopRequest = false
+          result(true)
+        case "consumePendingStopRequest":
+          let pending = self.pendingStopRequest
+          self.pendingStopRequest = false
+          result(pending)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
     }
+  }
+
+  private func postOrUpdateLiveNotification(
+    title: String,
+    elapsedSeconds: Int,
+    distanceKm: Double
+  ) {
+    let h = elapsedSeconds / 3600
+    let m = (elapsedSeconds % 3600) / 60
+    let s = elapsedSeconds % 60
+    let formattedTime = String(format: "%02d:%02d:%02d", h, m, s)
+    let formattedKm = String(format: "%.2f", distanceKm).replacingOccurrences(of: ".", with: ",")
+
+    let content = UNMutableNotificationContent()
+    content.title = "Coleta ativa • \(title)"
+    content.body = "Tempo decorrido: \(formattedTime) • \(formattedKm) km"
+    content.categoryIdentifier = liveCategoryId
+
+    let request = UNNotificationRequest(
+      identifier: liveNotificationId,
+      content: content,
+      trigger: nil
+    )
+    UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
   }
 
   private func readStorageInfo() -> [String: Int64] {

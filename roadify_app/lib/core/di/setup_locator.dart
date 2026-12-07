@@ -4,6 +4,7 @@ import 'package:roadify_app/core/database/daos/run_dao.dart';
 import 'package:roadify_app/core/database/daos/vehicle_dao.dart';
 import 'package:roadify_app/core/device/device_hardware_service.dart';
 import 'package:roadify_app/core/l10n/locale_controller.dart';
+import 'package:roadify_app/core/session/background_recording_service.dart';
 import 'package:roadify_app/core/session/session_lifecycle_orchestrator.dart';
 import 'package:roadify_app/core/theme/theme_controller.dart';
 import 'package:roadify_app/features/coleta/services/collection_preferences.dart';
@@ -67,6 +68,12 @@ void setupLocators({AppDatabase? database}) {
   if (!getIt.isRegistered<DeviceHardwareService>()) {
     getIt.registerLazySingleton<DeviceHardwareService>(
       () => DeviceHardwareService(),
+    );
+  }
+
+  if (!getIt.isRegistered<BackgroundRecordingService>()) {
+    getIt.registerLazySingleton<BackgroundRecordingService>(
+      () => BackgroundRecordingService(),
     );
   }
 }

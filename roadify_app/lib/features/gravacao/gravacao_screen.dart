@@ -11,12 +11,14 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import '../../core/database/app_database.dart';
 import '../../core/device/device_hardware_service.dart';
 import '../../core/di/setup_locator.dart';
+import '../../core/session/background_recording_service.dart';
 import '../../core/theme/app_dimensions.dart';
 import '../../core/theme/theme_extensions.dart';
 import '../coleta/viewmodels/coleta_viewmodel.dart';
@@ -38,19 +40,22 @@ class GravacaoScreen extends StatefulWidget {
   final ConfiguracaoColeta configuracao;
   final RecordingRepository? repository;
   final bool captureDeviceSensors;
+  final BackgroundRecordingService? backgroundRecordingService;
 
   const GravacaoScreen({
     super.key,
     required this.configuracao,
     this.repository,
     this.captureDeviceSensors = true,
+    this.backgroundRecordingService,
   });
 
   @override
   State<GravacaoScreen> createState() => _GravacaoScreenState();
 }
 
-class _GravacaoScreenState extends State<GravacaoScreen> {
+class _GravacaoScreenState extends State<GravacaoScreen>
+    with WidgetsBindingObserver {
   late final Stopwatch _stopwatch;
   final Stopwatch _audioStopwatch = Stopwatch();
   final Stopwatch _videoStopwatch = Stopwatch();
@@ -59,6 +64,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   final ValueNotifier<int> _mediaRevision = ValueNotifier(0);
   RecordingRepository get _repository =>
       widget.repository ?? RecordingRepository(getIt<AppDatabase>());
+  late final BackgroundRecordingService _backgroundRecordingService;
+  StreamSubscription<void>? _backgroundStopSubscription;
+  bool _isSummaryDialogOpen = false;
   int? _runId;
   Timer? _tickerTimer;
   Timer? _mediaTickerTimer;
@@ -130,11 +138,62 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   bool _isFinalizing = false;
   bool _isFinalized = false;
 
+  String get _collectionDisplayTitle {
+    final nome = widget.configuracao.nomeColeta?.trim();
+    if (nome != null && nome.isNotEmpty) return nome;
+    final trecho = widget.configuracao.trecho.trim();
+    if (trecho.isNotEmpty) return trecho;
+    return widget.configuracao.identificador;
+  }
+
+  bool get _shouldManageBackgroundService =>
+      widget.captureDeviceSensors || widget.backgroundRecordingService != null;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _backgroundRecordingService =
+        widget.backgroundRecordingService ??
+        (getIt.isRegistered<BackgroundRecordingService>()
+            ? getIt<BackgroundRecordingService>()
+            : BackgroundRecordingService());
+    _backgroundStopSubscription = _backgroundRecordingService.onStopRequested
+        .listen((_) => _handleBackgroundStopRequest());
     _stopwatch = Stopwatch();
     unawaited(_startRecording());
+  }
+
+  void _handleBackgroundStopRequest() {
+    if (!mounted || !_isRecording || _isFinalizing || _isFinalized) return;
+    if (_isSummaryDialogOpen) {
+      Navigator.of(context, rootNavigator: true).maybePop(false);
+    }
+    unawaited(_salvarEFechar());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        mounted &&
+        _isRecording &&
+        !_isFinalizing &&
+        !_isFinalized) {
+      if (widget.captureDeviceSensors) {
+        unawaited(WakelockPlus.enable());
+      }
+      _elapsed = _stopwatch.elapsed;
+      _telemetryRevision.value++;
+      unawaited(_checkPendingNotificationStop());
+    }
+  }
+
+  Future<void> _checkPendingNotificationStop() async {
+    final pendingStop =
+        await _backgroundRecordingService.consumePendingStopRequest();
+    if (pendingStop) {
+      _handleBackgroundStopRequest();
+    }
   }
 
   void _validateCaptureConfiguration() {
@@ -159,6 +218,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
       int? batteryPercent;
       if (widget.captureDeviceSensors) {
         await _ensureLocationPermission();
+        try {
+          await Permission.notification.request();
+        } catch (_) {}
         try {
           final device = await DeviceInfoPlugin().deviceInfo;
           manufacturer = Platform.isIOS
@@ -198,10 +260,30 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         unawaited(_initializeOptionalMedia());
       }
 
+      if (_shouldManageBackgroundService) {
+        await _backgroundRecordingService.start(
+          title: _collectionDisplayTitle,
+          startedAt: startedAt,
+          distanceKm: 0.0,
+        );
+      }
+
       _stopwatch.start();
       _batchTimer = Timer.periodic(
         const Duration(seconds: 1),
-        (_) => unawaited(_flushPendingSamples()),
+        (_) {
+          unawaited(_flushPendingSamples());
+          if (_shouldManageBackgroundService && _isRecording && !_isFinalizing) {
+            unawaited(
+              _backgroundRecordingService.update(
+                title: _collectionDisplayTitle,
+                startedAt: _startedAt ?? startedAt,
+                elapsed: _stopwatch.elapsed,
+                distanceKm: _distanceMeters / 1000,
+              ),
+            );
+          }
+        },
       );
       _tickerTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
         if (!mounted) return;
@@ -425,7 +507,8 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         distanceFilter: 0,
         activityType: ActivityType.automotiveNavigation,
         pauseLocationUpdatesAutomatically: false,
-        allowBackgroundLocationUpdates: false,
+        allowBackgroundLocationUpdates: true,
+        showBackgroundLocationIndicator: true,
       );
     } else {
       locationSettings = LocationSettings(
@@ -969,6 +1052,11 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_backgroundStopSubscription?.cancel());
+    if (_shouldManageBackgroundService) {
+      unawaited(_backgroundRecordingService.stop());
+    }
     _tickerTimer?.cancel();
     _batchTimer?.cancel();
     _memoryMonitorTimer?.cancel();
@@ -1352,6 +1440,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
               .replaceAll('{active}', '$activeMediaCount');
     final finalOdometer = config.odometroInicial + _distanceMeters / 1000;
 
+    _isSummaryDialogOpen = true;
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1499,6 +1588,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         ],
       ),
     );
+    _isSummaryDialogOpen = false;
 
     if (confirmar == true && mounted) {
       await _salvarEFechar();
@@ -1506,7 +1596,7 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
   }
 
   Future<void> _salvarEFechar() async {
-    if (_isStarting || _runId == null) return;
+    if (_isStarting || _isFinalizing || _isFinalized || _runId == null) return;
     _stopwatch.stop();
     _elapsed = _stopwatch.elapsed;
     _telemetryRevision.value++;
@@ -1577,6 +1667,9 @@ class _GravacaoScreenState extends State<GravacaoScreen> {
         } catch (_) {}
       }
       _isFinalized = true;
+      if (_shouldManageBackgroundService) {
+        await _backgroundRecordingService.stop();
+      }
       if (widget.captureDeviceSensors) await WakelockPlus.disable();
       await _releaseCameraController();
       await _audioRecorder?.dispose();

@@ -273,76 +273,10 @@ class _RoadifyMainShellState extends State<RoadifyMainShell> {
           : const SizedBox.shrink(),
     ];
 
-    final scaffold = PillDockScaffold(
+    return PillDockScaffold(
       currentIndex: _currentIndex,
       onIndexChanged: _onIndexChanged,
       pages: pages,
-    );
-
-    final orchestrator = widget.sessionOrchestrator;
-    if (orchestrator == null) {
-      return scaffold;
-    }
-
-    return ListenableBuilder(
-      listenable: orchestrator,
-      builder: (context, _) {
-        final sessionState = orchestrator.state;
-        if (!sessionState.hasPendingInterruptionRecovery) {
-          return scaffold;
-        }
-
-        final durationSeconds =
-            sessionState.lastInterruption?.duration.inSeconds ?? 0;
-
-        return Column(
-          children: [
-            Material(
-              color: AppColors.primary,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.restore_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Sessão retomada após interrupção (${durationSeconds}s). Wakelock ativo.',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: orchestrator.acknowledgeInterruptionRecovery,
-                        child: const Text(
-                          'OK',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Expanded(child: scaffold),
-          ],
-        );
-      },
     );
   }
 }
